@@ -30,7 +30,7 @@ const tv = (name) => getComputedStyle(document.documentElement).getPropertyValue
 let curTab = 'direct', BLOCKS = {}, blocksSaved = '';
 const shown = (title) => { const key = curTab + '/' + title; (BLOCKS[curTab] = BLOCKS[curTab] || {})[title] = 1; return !cfg.hidden[key]; };
 const saveBlocks = () => { const s = JSON.stringify(BLOCKS); if (s !== blocksSaved) { blocksSaved = s; db.blocks = BLOCKS; saveDb(); } };
-const state = { id: '', view: 'splash', tab: 'direct', range: 30, data: null, update: null, live: null, liveHist: {}, loading: null, home: {}, wizard: false, form: {} };
+const state = { id: '', view: 'splash', tab: 'direct', range: 30, data: null, update: null, live: null, liveHist: {}, loading: null, home: {}, wizard: false, form: {}, online: true };
 let observers = [];
 function useProfile(p) {
   db.active = p ? p.id : null;
@@ -586,9 +586,17 @@ async function pollLive() {
 const gameIcon = (g, size) => (g && g.icon
   ? el('img', { class: 'gicon', src: g.icon, alt: '', width: String(size), height: String(size), loading: 'lazy' })
   : el('span', { class: 'gicon blank', style: `width:${size}px;height:${size}px`, 'aria-hidden': 'true' }, ((g && g.name) || '?').trim().charAt(0).toUpperCase()));
-const copyText = async (text, msg) => { try { await navigator.clipboard.writeText(text); msg.className = 'msg ok'; msg.textContent = 'Copié.'; } catch { msg.className = 'msg err'; msg.textContent = 'Copie impossible : sélectionne le texte à la main.'; } };
+const copyText = async (text, msg) => {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch { // certains appareils refusent le presse-papiers moderne : on passe par une zone de texte cachée
+    const t = el('textarea', { style: 'position:fixed;left:-9999px;top:0' }, text); document.body.append(t); t.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; } t.remove();
+  }
+  msg.className = ok ? 'msg ok' : 'msg err'; msg.textContent = ok ? 'Copié.' : 'Copie impossible : sélectionne le texte à la main.';
+};
 const openLink = (url) => invoke('open_url', { url }).catch(() => {});
-const backBtn = (label, to) => el('button', { class: 'btn ghost', type: 'button', onclick: () => go(to) }, label);
+const backBtn = (label) => el('button', { class: 'btn ghost', type: 'button', onclick: () => back() }, label);
 
 // ---------- Page d'accueil : la liste des jeux ----------
 function homeStats(g) {
@@ -613,7 +621,9 @@ function screenHome() {
       sp, s.auth ? el('div', { class: 'gwarn' }, '⚠ Roblox refuse la clé pour ce jeu') : s.busy && s.dau == null ? el('div', { class: 'gload' }, 'Chargement des chiffres…') : null);
   });
   cards.push(el('button', { class: 'gcard add', type: 'button', onclick: () => go('add') }, el('div', { class: 'plus' }, '+'), el('div', { class: 'gname' }, 'Ajouter un jeu')));
-  return [el('p', { class: 'hello' }, `Bonjour ${p.name}`), el('h2', {}, 'Mes jeux'), el('div', { class: 'games' }, cards)];
+  const offline = state.online ? null : el('p', { class: 'note warn' }, '⚠ Pas de connexion à Roblox : ce sont les derniers chiffres enregistrés. ',
+    el('button', { class: 'btn ghost small', type: 'button', onclick: async () => { state.online = await pingRoblox(); refreshHome(); warmGames(); softRender(); } }, 'Réessayer'));
+  return [el('p', { class: 'hello' }, `Bonjour ${p.name}`), el('h2', {}, 'Mes jeux'), offline, el('div', { class: 'games' }, cards)];
 }
 
 // ---------- Guide illustré : créer sa clé API ----------
@@ -650,7 +660,7 @@ function screenKey() {
     const k = input.value.trim();
     if (k.length < 20) { msg.className = 'msg err'; msg.textContent = 'Cette clé est trop courte : colle la clé entière.'; return; }
     p.key = k; state.form = {}; saveDb(); for (const g of p.games) { const d = CACHE[g.universeId]; if (d) d.auth = null; }
-    if (state.wizard || !p.games.length) go('add'); else { go('settings'); warmGames(); }
+    if (state.wizard || !p.games.length) go('add'); else { back(); warmGames(); }
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
   return [
@@ -983,13 +993,43 @@ function screenWelcome() {
     el('div', { class: 'wsteps' }, el('span', {}, el('b', {}, '1'), 'Ton nom'), el('span', {}, el('b', {}, '2'), 'Ta clé API'), el('span', {}, el('b', {}, '3'), 'Tes jeux')),
     el('div', { class: 'field' }, name, el('button', { class: 'btn', type: 'button', onclick: next }, 'Continuer')), msg,
     el('p', { class: 'note' }, el('button', { class: 'btn ghost', type: 'button', onclick: () => { state.form = {}; go('import'); } }, 'J’ai déjà un compte sur un autre appareil')),
-    first ? null : el('p', { class: 'note' }, backBtn('← Retour', 'settings')))];
+    first ? null : el('p', { class: 'note' }, backBtn('← Retour', 'settings')),
+    el('p', { class: 'ver' }, `version ${APP.version || '?'} · ${APP.platform || '?'} · ${state.online ? 'Roblox joignable' : 'Roblox injoignable'}`))];
 }
 
 // ---------- Navigation et rendu ----------
 const WIZARD_VIEWS = ['splash', 'welcome', 'import', 'nobridge'];
 const VIEWS = { home: screenHome, settings: screenSettings, add: screenAdd, key: screenKey, transfer: screenTransfer, import: screenImport, welcome: screenWelcome };
-function go(v) { state.view = v; if (v !== 'game') { state.data = v === 'settings' ? state.data : null; } window.scrollTo(0, 0); render(); }
+// Chaque écran ouvert ajoute une étape à l'historique : le bouton Retour du téléphone remonte d'un écran.
+let depth = 0, skipPop = 0;
+const ROOT_VIEWS = ['home', 'welcome', 'splash', 'nobridge'];
+function show(v) { state.view = v; if (ROOT_VIEWS.includes(v)) { state.data = null; state.id = ''; } window.scrollTo(0, 0); render(); }
+function go(v) {
+  if (ROOT_VIEWS.includes(v) || (state.wizard && !db.profiles.some((p) => p.key && p.games.length))) { if (depth > 0) { skipPop++; const n = depth; depth = 0; history.go(-n); } }
+  else { depth++; history.pushState({ depth }, ''); }
+  show(v);
+}
+function parentView() {
+  const v = state.view;
+  if (v === 'game') return 'home';
+  if (v === 'settings') return state.data && state.id && profile() && profile().games.some((g) => g.universeId === state.id) ? 'game' : 'home';
+  if (v === 'key' || v === 'add') return state.wizard ? v : 'settings';
+  if (v === 'transfer') return 'settings';
+  if (v === 'import' || v === 'welcome') return db.profiles.length && profile() && profile().key ? 'settings' : 'welcome';
+  return 'home';
+}
+function up() {
+  const to = parentView();
+  if (to === state.view) { if (depth > 0) { skipPop++; const n = depth; depth = 0; history.go(-n); } return; } // déjà tout en haut : on vide l'historique
+  if (to === 'game') { state.view = 'game'; render(); } else show(to);
+}
+// Bouton « ← Retour » de l'interface : même chemin que le bouton Retour du téléphone.
+function back() { if (depth > 0) history.back(); else up(); }
+window.addEventListener('popstate', () => {
+  if (skipPop > 0) { skipPop--; return; }
+  if (depth > 0) depth--;
+  up();
+});
 function clearObservers() { observers.forEach((o) => o.disconnect()); observers = []; hideTip(); }
 function softRender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 function gameParts() {
@@ -1024,7 +1064,7 @@ function render() {
     else { [...tabsEl.children].forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab)); paintFresh(); parts = gameParts(); }
   } else parts = (VIEWS[v] || screenHome)();
   view.append(...parts.flat(Infinity).filter(Boolean));
-  if (v === 'settings') view.append(el('p', { class: 'note' }, el('button', { class: 'btn ghost', type: 'button', onclick: () => { if (state.data && state.id) { state.view = 'game'; render(); } else go('home'); } }, '← Retour')));
+  if (v === 'settings') view.append(el('p', { class: 'note' }, backBtn('← Retour')));
 }
 // Écran de démarrage : montre chaque étape du chargement.
 const STEPS = ['Démarrage', 'Lecture de ton compte', 'Connexion à Roblox', 'Prêt'];
@@ -1039,6 +1079,7 @@ async function openGame(id) {
   const p = profile(); if (!p || !p.games.some((g) => g.universeId === id)) return go('home');
   state.id = id; state.data = null; state.live = null; state.loading = null; state.tab = SCREENS[cfg.tab] ? cfg.tab : 'direct'; state.range = cfg.range;
   gameSel.value = id; p.lastGame = id; saveDb();
+  if (state.view !== 'game') { depth++; history.pushState({ depth }, ''); }
   state.view = 'game'; render(); window.scrollTo(0, 0);
   const cached = await loadCache(id);
   if (state.id !== id || state.view !== 'game') return;
@@ -1060,12 +1101,18 @@ function enter() {
 }
 // Test de lancement automatique (fabrication sur GitHub uniquement) : vérifie que l'interface, le stockage
 // et l'accès à Roblox fonctionnent dans la vraie application, puis la ferme. Ne fait rien en usage normal.
+// Roblox répond-il ? (n'importe quelle réponse compte ; 6 secondes maximum)
+async function pingRoblox() {
+  try { const r = await Promise.race([net('GET', 'https://games.roblox.com/v1/games?universeIds=1', { tries: 1 }), wait(6000).then(() => null)]); return !!(r && r.status > 0); }
+  catch { return false; }
+}
 async function selfTest() {
   let on = false; try { on = await invoke('smoke', { report: null }); } catch { return; }
   if (!on) return;
   const report = { view: state.view, version: APP.version, platform: APP.platform, crypto: hasCrypto(), ua: navigator.userAgent };
   try { await invoke('file_save', { name: 'test-lancement', json: '{"ok":1}' }); report.storage = (await invoke('file_load', { name: 'test-lancement' })) === '{"ok":1}'; await invoke('file_delete', { name: 'test-lancement' }); } catch (e) { report.storage = String(e); }
-  try { const r = await net('GET', 'https://games.roblox.com/v1/games?universeIds=10793359822', { tries: 1 }); report.roblox = r.status; report.game = ((r.json.data || [])[0] || {}).name || null; } catch (e) { report.roblox = String(e); }
+  report.online = state.online;
+  try { const r = await net('GET', 'https://games.roblox.com/v1/games?universeIds=1', { tries: 1 }); report.roblox = r.status; } catch (e) { report.roblox = String(e); }
   try { await invoke('net_request', { method: 'GET', url: 'https://example.com/', headers: {}, body: null }); report.blocked = false; } catch { report.blocked = true; }
   invoke('smoke', { report: JSON.stringify(report) }).catch(() => {});
 }
@@ -1085,8 +1132,10 @@ async function boot() {
   for (const p of db.profiles) { p.games = Array.isArray(p.games) ? p.games : []; p.key = p.key || ''; }
   useProfile(profile() || db.profiles[0] || null);
   splash(2);
+  state.online = await pingRoblox();
+  if (!state.online) { splash(2, true); await wait(700); }
   const p = profile();
-  if (p && p.games.length) await Promise.race([refreshHome(), wait(2500)]);
+  if (state.online && p && p.games.length) await Promise.race([refreshHome(), wait(2500)]);
   splash(3);
   await wait(Math.max(250, 900 - (Date.now() - t0))); // laisse le temps de voir que tout est chargé
   enter();
@@ -1098,7 +1147,7 @@ tabsEl.addEventListener('click', (e) => { const b = e.target.closest('button[dat
 gameSel.addEventListener('change', () => openGame(gameSel.value));
 freshBtn.addEventListener('click', () => { if (state.id) { state.loading = { done: 0, total: 1 }; paintFresh(); refreshGame(state.id, true); pollLive(); } });
 homeBtn.addEventListener('click', () => { state.wizard = false; state.form = {}; state.live = null; go('home'); refreshHome(); });
-gearBtn.addEventListener('click', () => { if (state.view === 'settings') { if (state.data && state.id) { state.view = 'game'; render(); } else go('home'); } else { state.view = 'settings'; window.scrollTo(0, 0); render(); } });
+gearBtn.addEventListener('click', () => { if (state.view === 'settings') back(); else go('settings'); });
 window.addEventListener('scroll', hideTip, { passive: true });
 let lastRefresh = Date.now(), lastWarm = Date.now();
 setInterval(() => {

@@ -61,11 +61,27 @@ jobs:
           if (Test-Path $report) {
             Write-Host "Lancement réussi. Rapport de l'application :"
             Get-Content $report
-            Write-Host ("Mémoire utilisée par le processus principal : {0:N0} Mo" -f ($p.PeakWorkingSet64 / 1MB))
           } else {
             if (-not $p.HasExited) { $p.Kill() }
             throw "L'application ne s'est pas lancée correctement."
           }
+      - name: Mesure de la mémoire utilisée (application ouverte sur son écran d'accueil)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src-tauri\target\release\*.exe | Select-Object -First 1
+          $p = Start-Process -FilePath $exe.FullName -PassThru
+          Start-Sleep -Seconds 15
+          $all = Get-CimInstance Win32_Process
+          function Arbre($id) { $ids = @($id); foreach ($k in ($all | Where-Object { $_.ParentProcessId -eq $id })) { $ids += Arbre $k.ProcessId }; return $ids }
+          $ids = Arbre $p.Id
+          $procs = Get-Process -Id $ids -ErrorAction SilentlyContinue
+          $seule = ($procs | Where-Object { $_.Id -eq $p.Id } | Measure-Object WorkingSet64 -Sum).Sum
+          $prive = ($procs | Measure-Object PrivateMemorySize64 -Sum).Sum
+          $total = ($procs | Measure-Object WorkingSet64 -Sum).Sum
+          Write-Host ("Processus de l'application seul : {0:N0} Mo" -f ($seule / 1MB))
+          Write-Host ("Avec le moteur d'affichage de Windows (WebView2), {0} processus : {1:N0} Mo de mémoire privée, {2:N0} Mo en comptant la mémoire partagée" -f $procs.Count, ($prive / 1MB), ($total / 1MB))
+          $procs | Sort-Object WorkingSet64 -Descending | ForEach-Object { "{0,-26} {1,6:N0} Mo" -f $_.ProcessName, ($_.WorkingSet64 / 1MB) }
+          Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue
 
   android:
     needs: preparer
@@ -85,11 +101,11 @@ jobs:
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           npm install --no-audit --no-fund
           npx tauri android init --skip-targets-install
           npx tauri icon src-tauri/icons/icon.png
-          npx tauri android build --apk --target aarch64 armv7
+          npx tauri android build --apk --target aarch64 armv7 x86_64
           APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
           echo "APK fabriqué : $APK"
           # Signature. Avec les secrets ANDROID_KEYSTORE_B64 et ANDROID_KEYSTORE_PASSWORD, la clé est toujours
@@ -107,3 +123,16 @@ jobs:
           "$BT/apksigner" verify "MesStats-$V.apk"
           ls -l "MesStats-$V.apk"
           gh release upload "v$V" "MesStats-$V.apk" --clobber
+      - name: Autoriser l'accélération de l'émulateur Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test de lancement (le vrai APK, dans un Android émulé)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash .github/scripts/test-android.sh "MesStats-${{ env.V }}.apk"

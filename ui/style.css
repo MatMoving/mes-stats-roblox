@@ -183,3 +183,6 @@ body.bare .top{display:none}body.bare{padding-bottom:24px}
 .sbtn{background:#2b2e35;font-weight:600}.sbtn.dim{opacity:.45}.sfield{background:#101114;color:#b9bcc4;min-width:150px}
 .stog{display:inline-block;width:30px;height:16px;border-radius:999px;background:#3a3d44;position:relative}.stog::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#9a9da6}
 .hl{outline:2px solid #fbb315;outline-offset:2px;box-shadow:0 0 0 6px rgba(251,179,21,.16)}
+body.bare #view{padding-top:calc(18px + env(safe-area-inset-top))}
+.welcome .ver{color:var(--text-secondary);font-size:12px;margin-top:18px;opacity:.8}
+.note.warn{color:var(--warning)}
