@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15110f">
+<title>Mes Stats</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><span>Mes Stats</span></div>
+  <button id="home" class="iconbtn" type="button" aria-label="Retour à la liste des jeux" title="Mes jeux" hidden>⌂</button>
+  <select id="game" aria-label="Choisir le jeu" hidden></select>
+  <button id="fresh" class="fresh" type="button" title="Actualiser" hidden></button>
+  <button id="gear" class="iconbtn" type="button" aria-label="Réglages" title="Réglages" hidden>⚙</button>
+</header>
+<nav class="tabs" id="tabs" hidden>
+  <button data-tab="direct" class="on">Direct</button>
+  <button data-tab="activite">Activité</button>
+  <button data-tab="ventes">Ventes</button>
+  <button data-tab="joueurs">Joueurs</button>
+  <button data-tab="acquisition">Arrivées</button>
+</nav>
+<main id="view" class="viz-root"></main>
+<div id="tip" class="tip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

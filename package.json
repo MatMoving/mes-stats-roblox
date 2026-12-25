@@ -1,0 +1,14 @@
+{
+  "name": "mes-stats",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mes Stats - les statistiques de tes jeux Roblox (Windows et Android)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

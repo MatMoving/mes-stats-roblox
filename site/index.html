@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15110f">
+<title>Mes Stats — les statistiques de tes jeux Roblox</title>
+<meta name="description" content="Application Windows et Android pour suivre les statistiques de ses jeux Roblox avec sa propre clé API.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#15110f; --card:#211a17; --line:#3d322c; --text:#f4ece6; --soft:#ad9e92; --pill:#f1e7dc; --ink:#1d1613; --blue:#338ced; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+  header { text-align: center; }
+  h1 { font-size: 34px; margin: 14px 0 6px; letter-spacing: -.01em; }
+  .lead { color: var(--soft); margin: 0 auto 26px; max-width: 520px; }
+  .dl { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; background: var(--pill); color: var(--ink); text-decoration: none; font-weight: 650; padding: 13px 22px; border-radius: 999px; }
+  .btn small { display: block; font-weight: 400; font-size: 12.5px; opacity: .75; }
+  .ver { color: var(--soft); font-size: 13.5px; margin-top: 14px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; margin-top: 18px; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+  ol, ul { margin: 0; padding-left: 20px; } li { margin: 6px 0; }
+  p { margin: 8px 0; } .soft { color: var(--soft); font-size: 14.5px; }
+  a { color: #8cc0f7; }
+  footer { text-align: center; color: var(--soft); font-size: 13.5px; margin-top: 26px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.svg" alt="" width="84" height="84">
+    <h1>Mes Stats</h1>
+    <p class="lead">Les statistiques de tes jeux Roblox, sur ton PC et ton téléphone : joueurs en ligne, activité, ventes en Robux, retour des joueurs, sources d'arrivée.</p>
+    <div class="dl">
+      <a class="btn" id="win" href="https://github.com/MatMoving/mes-stats-roblox/releases/latest">Télécharger pour Windows<small>installateur .exe</small></a>
+      <a class="btn" id="apk" href="https://github.com/MatMoving/mes-stats-roblox/releases/latest">Télécharger pour Android<small>fichier .apk</small></a>
+    </div>
+    <p class="ver" id="ver">Dernière version sur GitHub</p>
+  </header>
+
+  <section>
+    <h2>Comment ça marche</h2>
+    <ol>
+      <li><b>Installe</b> l'application et écris ton nom : c'est ton compte, gardé sur ton appareil.</li>
+      <li><b>Crée ta clé API</b> Roblox en lecture seule, en suivant le guide illustré de l'application (2 minutes), et colle-la.</li>
+      <li><b>Ajoute tes jeux</b> en collant leur lien. Les chiffres viennent directement de Roblox.</li>
+    </ol>
+    <p class="soft">Pour avoir le même compte sur ton téléphone et ton PC : Réglages → « Transférer ce compte ».</p>
+  </section>
+
+  <section>
+    <h2>À l'installation</h2>
+    <ul>
+      <li><b>Windows</b> peut afficher « Windows a protégé votre ordinateur » : clique sur « Informations complémentaires », puis « Exécuter quand même ». L'application n'est pas signée par un éditeur payant.</li>
+      <li><b>Android</b> demande d'autoriser l'installation d'applications inconnues pour ton navigateur.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Tes données</h2>
+    <p class="soft">Ta clé API et tes réglages restent sur ton appareil. L'application ne parle qu'à Roblox (pour lire tes chiffres) et à GitHub (pour savoir s'il existe une mise à jour). Il n'y a ni serveur ni compte en ligne. Le code est public : <a href="https://github.com/MatMoving/mes-stats-roblox">github.com/MatMoving/mes-stats-roblox</a>.</p>
+  </section>
+
+  <footer>Mes Stats n'est pas affilié à Roblox Corporation.</footer>
+</main>
+<script>
+  // Pointe les boutons vers les fichiers de la dernière version publiée.
+  fetch('https://api.github.com/repos/MatMoving/mes-stats-roblox/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (rel) {
+      if (!rel) return;
+      var assets = rel.assets || [];
+      var pick = function (ext) { for (var i = 0; i < assets.length; i++) if (assets[i].name.toLowerCase().slice(-ext.length) === ext) return assets[i]; return null; };
+      var mb = function (a) { return a.size >= 1048576 ? Math.round(a.size / 104857.6) / 10 + ' Mo' : Math.round(a.size / 1024) + ' Ko'; };
+      var exe = pick('.exe'), apk = pick('.apk');
+      if (exe) { document.getElementById('win').href = exe.browser_download_url; document.querySelector('#win small').textContent = 'installateur .exe · ' + mb(exe); }
+      if (apk) { document.getElementById('apk').href = apk.browser_download_url; document.querySelector('#apk small').textContent = 'fichier .apk · ' + mb(apk); }
+      document.getElementById('ver').textContent = 'Version ' + String(rel.tag_name || '').replace(/^v/, '');
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>
