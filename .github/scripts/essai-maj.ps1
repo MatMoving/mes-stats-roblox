@@ -1,6 +1,6 @@
 # Essaie la mise à jour sur un vrai Windows, comme chez un utilisateur, avant de publier.
 #   1. La dernière version publiée est installée et ouverte. On ouvre le nouvel installateur : il la remplace sans rien demander.
-#   2. La même application, étiquetée 1.0.0, se met à jour toute seule avec son bouton « Mettre à jour ».
+#   2. La même application, étiquetée 1.0.0 et pilotable par le port 9333, se met à jour avec son bouton « Mettre à jour ».
 # À chaque fois : bonne version, données gardées, application rouverte.
 param(
   [Parameter(Mandatory)][string]$Installateur,   # le nouvel installateur
@@ -33,7 +33,15 @@ function Verifier($ce, $bon) {
   if (-not $bon) { throw "$ce : NON" }
   Write-Host "ok  $ce"
 }
-function Fermer { Get-Process mes-stats -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 2 }
+# Ferme l'application et attend la fin de son moteur d'affichage, sinon la prochaine fenêtre reprendrait le même.
+function Fermer {
+  Get-Process mes-stats -ErrorAction SilentlyContinue | Stop-Process -Force
+  for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Milliseconds 500
+    $reste = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*com.matmoving.messtats*' }
+    if (-not $reste) { return }
+  }
+}
 # Vrai dès que l'application tourne à nouveau, dans un autre processus que l'ancien. Faux au bout de 30 secondes.
 function Rouverte($ancien) {
   $chemin = Programme
@@ -69,10 +77,11 @@ Verifier 'l''ancienne application est ouverte' (-not $ouverte.HasExited)
 $debut = Get-Date
 $p = Start-Process $Installateur -PassThru
 $null = $p.Handle # sans quoi Windows ne garde pas le code de sortie
+$photos = 0
 while (-not $p.HasExited -and ((Get-Date) - $debut).TotalSeconds -lt 60) {
   $p.Refresh()
-  if (-not $p.HasExited -and $p.MainWindowHandle -ne 0) { Photo 'windows-maj' }
-  Start-Sleep -Milliseconds 150
+  if (-not $p.HasExited -and $p.MainWindowHandle -ne 0 -and $photos -lt 2) { $photos++; Photo "windows-maj-$photos" }
+  Start-Sleep -Milliseconds 100
 }
 if (-not $p.HasExited) {
   Photo 'windows-question'
@@ -93,12 +102,10 @@ Fermer
 
 Write-Host '--- 2. La mise à jour depuis l''application'
 Copy-Item $Etiquetee100 (Programme) -Force
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
 Verifier 'programme étiqueté 1.0.0' ((DuProgramme) -eq '1.0.0')
 $ouverte = Start-Process (Programme) -PassThru
 node .github/scripts/essai-maj.mjs 9333
 $code = $LASTEXITCODE
-Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
 if ($code -eq 3) {
   Write-Host '::warning::Mise à jour depuis l''application : pas essayée, GitHub limite les demandes de cette machine.'
   Fermer

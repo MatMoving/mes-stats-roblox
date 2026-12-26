@@ -102,8 +102,15 @@ jobs:
       - name: Étiqueter une copie en 1.0.0, pour essayer la mise à jour depuis l'application
         shell: bash
         run: |
-          npx tauri build --no-bundle --config '{"version":"1.0.0"}'
-          mkdir -p essai && cp src-tauri/target/release/mes-stats.exe essai/mes-stats-1.0.0.exe
+          # Seule cette copie d'essai, jamais publiée, ouvre un port pour qu'un script puisse appuyer sur ses boutons.
+          mkdir -p essai
+          node -e '
+            const fenetre = require("./src-tauri/tauri.conf.json").app.windows[0];
+            fenetre.additionalBrowserArgs = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9333";
+            require("fs").writeFileSync("essai/essai.conf.json", JSON.stringify({ version: "1.0.0", app: { windows: [fenetre] } }));
+          '
+          npx tauri build --no-bundle --config essai/essai.conf.json
+          cp src-tauri/target/release/mes-stats.exe essai/mes-stats-1.0.0.exe
       - name: Essai de la mise à jour (par-dessus la version publiée, puis depuis l'application)
         shell: pwsh
         env:
