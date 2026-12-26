@@ -3240,9 +3240,6 @@ th button.on {
   border-collapse: separate;
   border-spacing: 4px;
 }
-.coh.wide table {
-  min-width: 560px;
-}
 .coh th,
 .coh td {
   position: relative;
@@ -3436,24 +3433,6 @@ th button.on {
   }
   .coh .cell small {
     font-size: 9.5px;
-  }
-  /* Dix colonnes ne tiennent pas : J1 à J7 d'abord, les autres en faisant glisser. Les dates restent en place. */
-  .coh.wide table {
-    width: calc(78px + (100% - 78px) * 10 / 7.25);
-    min-width: 0;
-  }
-  .coh.wide .ar {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-  }
-  /* le fond déborde entre les lignes, sinon les cases qui glissent dessous se voient */
-  .coh.wide .ar::before {
-    content: '';
-    position: absolute;
-    inset: -2px 0;
-    z-index: -1;
-    background: var(--card);
   }
 }
 @media (max-width: 350px) {

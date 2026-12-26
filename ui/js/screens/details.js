@@ -324,7 +324,7 @@ export function retention(g) {
         help: 'coh',
         sub: cohortSub(),
       },
-      waitOr(g, 'coh', cohorts(g, 14, 10), 'Il faut au moins deux jours de joueurs'),
+      waitOr(g, 'coh', cohorts(g), 'Il faut au moins deux jours de joueurs'),
     ),
     H24()
       ? null

@@ -1,4 +1,5 @@
-// Retour des nouveaux : une ligne par journée d'arrivée (la plus ancienne en haut), une colonne par jour passé depuis. En part des nouveaux, ou en nombre de joueurs.
+// Retour des nouveaux : une ligne par journée d'arrivée (la plus ancienne en haut), une colonne par jour passé depuis, jusqu'à J7.
+// En part des nouveaux, ou en nombre de joueurs.
 import { h } from '../core/dom.js';
 import { seg, rich } from '../ui/parts.js';
 import { cfg, setCfg } from '../core/store.js';
@@ -7,6 +8,9 @@ import { today, dayName, closeHour, int, pct, nf, plural } from '../core/format.
 import { returns } from '../data/day.js';
 import { marks } from '../data/bench.js';
 
+// Huit journées : la plus ancienne vient de finir son J7. Le lendemain, elle laisse sa place à la suivante.
+const ROWS = 8,
+  DAYS = 7;
 const after = (k) => (k === 1 ? 'le lendemain' : `${k}\u00a0jours après`),
   whose = (d) => (d === today() - 1 ? 'd’hier' : `du ${dayName(d)}`),
   came = (n, more = '') => `**${int(n)}** ${n > 1 ? 'sont' : 'est'} ${more}${n > 1 ? 'revenus' : 'revenu'}`;
@@ -45,8 +49,8 @@ function fresh(R) {
   return x ? [x.d, 1] : [null, R.mean.findIndex(Boolean) + 1];
 }
 
-export function cohorts(g, rows = 8, days = 7) {
-  const R = returns(g, rows, days);
+export function cohorts(g) {
+  const R = returns(g, ROWS, DAYS);
   if (!R.list.some((x) => x.c.some((c) => c.v != null))) return null;
   const f = S.form,
     count = cfg.cohort === 'n',
@@ -87,7 +91,7 @@ export function cohorts(g, rows = 8, days = 7) {
     const r = ramp(of(c));
     return cell(d, k, c, 'full' + (r.dark ? ' dark' : ''), h('b', null, show(c), unit()), r.style);
   };
-  const cols = Array.from({ length: days }, (_, i) => i + 1),
+  const cols = Array.from({ length: DAYS }, (_, i) => i + 1),
     line = (k, name, sub, cells, cls = '') =>
       h('tr', { key: k, class: cls }, h('td', { class: 'ar' }, h('b', null, name), h('small', null, sub)), cells);
   // Le jeu du milieu, pour savoir si la moyenne est bonne.
@@ -97,7 +101,7 @@ export function cohorts(g, rows = 8, days = 7) {
     return b ? b.mid : null;
   };
   const m1 = mid(1),
-    m7 = days >= 7 ? mid(7) : null;
+    m7 = mid(7);
   const live = R.list.some((x) => x.c.some((c) => c.state === 'cours')),
     [d0, k0] = pick || fresh(R);
   return [
@@ -120,7 +124,7 @@ export function cohorts(g, rows = 8, days = 7) {
     ),
     h(
       'div',
-      { class: 'coh' + (days > 7 ? ' wide' : ''), key: 'table' },
+      { class: 'coh', key: 'table' },
       h(
         'table',
         null,

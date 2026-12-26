@@ -8,7 +8,7 @@ Les mises à jour se font sans rien désinstaller, et le tableau des retours sui
 **Le retour des nouveaux joueurs, dans Résumé et Rétention**
 
 - **« En calcul »** : les nouveaux d'hier déjà revenus aujourd'hui, en direct. Le chiffre monte jusqu'à la fin de la journée.
-- **Dans l'ordre** : la journée la plus ancienne en haut, la plus récente en bas.
+- **De J1 à J7, sur huit journées** : la plus ancienne en haut, la plus récente en bas. Chaque jour, une nouvelle arrive et la plus ancienne s'en va.
 - **Taux ou Joueurs** : un bouton passe du pourcentage au nombre de joueurs revenus.
 - **La moyenne** de toutes les journées finies, avec juste en dessous le jeu du milieu de ton genre, pour savoir si c'est bon.
 - **Touche une case** pour la lire en une phrase : « Sur les 1 200 nouveaux d'hier, 84 sont déjà revenus aujourd'hui ».

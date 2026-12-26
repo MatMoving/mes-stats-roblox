@@ -96,5 +96,14 @@ late.days[T].r[0] = 16; // le jeu sait reconnaître ses anciens joueurs (firstVi
 c = returned(late, T - 1, 1);
 ok('sauf si le jeu reconnaît ses anciens joueurs : 16 sur 640', c.state === 'cours' && c.n === 16 && near(c.v, 2.5), c);
 
+// Le tableau garde un nombre fixe de journées : le lendemain, la plus ancienne s'en va et la nouvelle arrive en bas.
+const shown = returns(g, 5, 7).list.map((x) => x.d);
+globalThis.Date.now = () => now + DAY;
+const next = returns(g, 5, 7).list.map((x) => x.d);
+ok('le lendemain, la plus ancienne laisse sa place', next.join() === [...shown.slice(1), T].join(), [
+  shown.map((d) => d - T),
+  next.map((d) => d - T),
+]);
+
 console.log(bad ? `${bad} ÉCARTS` : 'TOUT EST BON');
 process.exit(bad ? 1 : 0);
