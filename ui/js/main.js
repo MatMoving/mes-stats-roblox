@@ -1,0 +1,456 @@
+// Mes Stats — point de départ : chargement, affichage, et rythme des mises à jour.
+import { h, paint } from './core/dom.js';
+import { APP, REPO, hasCore, appInfo, wait, net, smoke, setDemo, isDemo, loadFile, saveFile, deleteFile, openLink } from './core/bridge.js';
+import { db, cfg, me, gameOf, loadDb, useProfile, hasCrypto, applyLook, saveDb } from './core/store.js';
+import { S, onPaint, redraw, start, openGame, go } from './core/nav.js';
+import { DAY, MIN, HOUR, today, dayName } from './core/format.js';
+import {
+  G,
+  open,
+  need,
+  NEEDS,
+  onData,
+  publicInfo,
+  publicServers,
+  votes,
+  icons,
+  refreshNow,
+  keep,
+  forget,
+  clearQueue,
+  has,
+  last,
+  progress,
+  queue,
+} from './data/roblox.js';
+import { pollLive, isLive } from './data/live.js';
+import { pollDays, covered, SETTLE } from './data/day.js';
+import { loadCards } from './data/bench.js';
+import { loadEvents } from './data/events.js';
+import { icon } from './ui/icons.js';
+import { btn, toast } from './ui/parts.js';
+import { prune, alive } from './ui/request.js';
+import { side, top, dock } from './screens/shell.js';
+import { jeux } from './screens/jeux.js';
+import { resume } from './screens/resume.js';
+import { direct } from './screens/direct.js';
+import { joueurs, retention, ventes, arrivees, avis, mesure } from './screens/details.js';
+import { relier, testLink } from './screens/relier.js';
+import { welcome, key, add, transfer, importer } from './screens/compte.js';
+import { reglages, checkUpdate } from './screens/reglages.js';
+
+const $ = (id) => document.getElementById(id);
+const GAME = { resume, direct, joueurs, retention, ventes, arrivees, avis, mesure };
+const VIEWS = { jeux, relier, welcome, key, add, transfer, import: importer, reglages };
+const BARE = new Set(['splash', 'nobridge', 'welcome', 'import']);
+
+// ---------- Affichage ----------
+const splash = () =>
+  h(
+    'div',
+    { class: 'splash' },
+    h('div', { class: 'logo' }, h('i'), h('i'), h('i')),
+    h('h1', null, 'Mes Stats'),
+    h('div', { class: 'meter' }, h('i', { style: `width:${S.splash[0]}%` })),
+    h('p', { class: 'now' }, S.splash[1]),
+    h('p', { class: 'ver' }, APP.version ? `version ${APP.version}` : ''),
+  );
+const nobridge = () =>
+  h(
+    'div',
+    { class: 'splash' },
+    h('h1', null, 'Mes Stats'),
+    h('p', { class: 'now' }, 'Cette page est l’interface de l’application. Installe Mes Stats pour l’utiliser.'),
+    h('a', { class: 'btn', href: `https://github.com/${REPO}/releases/latest` }, 'Télécharger'),
+  );
+function notices() {
+  const g = S.view === 'jeu' ? G(S.id) : null,
+    out = [];
+  if (isDemo() && S.view !== 'reglages')
+    out.push(
+      h(
+        'div',
+        { class: 'banner slim', key: 'demo' },
+        icon('eye', 19),
+        h('div', null, h('b', null, 'Démonstration : jeux et chiffres inventés')),
+        btn('Quitter', stopDemo, { kind: 'small' }),
+      ),
+    );
+  if (S.update && S.view !== 'reglages')
+    out.push(
+      h(
+        'div',
+        { class: 'banner slim', key: 'up' },
+        icon('download', 19),
+        h('div', null, h('b', null, `La version ${S.update.version} est prête`)),
+        btn('Télécharger', () => openLink(S.update.url), { kind: 'small' }),
+      ),
+    );
+  if (!APP.online && !isDemo())
+    out.push(
+      h(
+        'div',
+        { class: 'banner w', key: 'off' },
+        icon('offline', 20),
+        h('div', null, h('b', null, 'Pas de connexion'), h('p', null, 'Voici les derniers chiffres gardés sur cet appareil.')),
+      ),
+    );
+  if (g && g.auth)
+    out.push(
+      h(
+        'div',
+        { class: 'banner b', key: 'auth' },
+        icon('key', 20),
+        h(
+          'div',
+          null,
+          h('b', null, 'Roblox refuse la clé pour ce jeu'),
+          h(
+            'p',
+            null,
+            g.auth === 401
+              ? 'Elle est mal copiée, supprimée ou expirée (Roblox désactive une clé restée 60 jours sans servir).'
+              : 'Elle n’a pas le droit de lire les statistiques de ce jeu : il lui faut « universe-analytics » avec « read », et ton compte doit y avoir accès.',
+          ),
+          h(
+            'div',
+            { class: 'btns' },
+            btn('Vérifier la liaison', () => go('relier'), { kind: 'small' }),
+          ),
+        ),
+      ),
+    );
+  if (g && !g.auth) {
+    // premier chargement d'un écran : Roblox ne répond qu'à 30 questions par minute
+    const p = progress(g, NEEDS[S.page]);
+    if (p.done < p.total)
+      out.push(
+        h(
+          'div',
+          { class: 'load', key: 'load' },
+          h('div', { class: 'meter' }, h('i', { style: `width:${Math.round((p.done / p.total) * 100)}%` })),
+          queue.held > 0 ? 'Roblox fait patienter quelques secondes…' : `Premier chargement : ${p.done} chiffres sur ${p.total}`,
+        ),
+      );
+  }
+  return out;
+}
+function render(soft) {
+  const v = S.view,
+    bare = BARE.has(v) || (S.wizard && (v === 'key' || v === 'add'));
+  document.body.classList.toggle('bare', bare);
+  if (!bare) {
+    paint($('side'), side(), true);
+    paint($('top'), top(refresh), true);
+    paint($('dock'), dock(), true);
+  }
+  let body;
+  try {
+    body =
+      v === 'splash'
+        ? splash()
+        : v === 'nobridge'
+          ? nobridge()
+          : v === 'jeu'
+            ? (GAME[S.page] || resume)(G(S.id), gameOf(S.id) || { name: '' })
+            : (VIEWS[v] || jeux)();
+    if (v === 'jeu') {
+      prune(S.page, body);
+      body = alive(body);
+    }
+  } catch (e) {
+    console.error(e);
+    body = h(
+      'div',
+      { class: 'banner b' },
+      icon('alert', 20),
+      h('div', null, h('b', null, 'Cet écran a un problème'), h('p', null, String((e && e.message) || e))),
+    );
+    window.__lastError = String((e && e.stack) || e);
+  }
+  paint($('view'), [bare ? null : notices(), body], soft);
+}
+// Toutes les cartes des écrans d'un jeu, pour pouvoir les cacher depuis les réglages.
+export function blocks() {
+  const p = me(),
+    id = S.id || (p && p.games[0] && p.games[0].universeId);
+  if (!id) return [];
+  return Object.keys(GAME).flatMap((page) => {
+    try {
+      return prune(page, GAME[page](G(id), gameOf(id) || { name: '' }));
+    } catch {
+      return [];
+    }
+  });
+}
+onPaint(render);
+onData(() => {
+  if (S.view === 'jeu' || S.view === 'jeux' || S.view === 'relier') redraw();
+});
+
+// ---------- Rythme des mises à jour ----------
+const clock = {}; // dernière fois que chaque tâche a tourné
+const every = (name, ms, run) => {
+  const now = Date.now();
+  if (now - (clock[name] || 0) < ms) return;
+  clock[name] = now;
+  Promise.resolve()
+    .then(run)
+    .catch(() => {
+      APP.online = navigator.onLine !== false && APP.online;
+    });
+};
+export function refresh() {
+  if (S.view !== 'jeu') return;
+  for (const k in clock) if (k !== 'up') delete clock[k];
+  const keys = NEEDS[S.page].length ? NEEDS[S.page] : NEEDS.resume;
+  refreshNow(S.id, keys);
+  loadCards(S.id, true);
+  tick();
+  redraw();
+}
+function tick() {
+  const p = me();
+  if (!p || !p.key || BARE.has(S.view)) return;
+  const ids = p.games.map((g) => g.universeId),
+    visible = document.visibilityState === 'visible';
+  every('bilan', 60e3, () => bilan(ids));
+  if (!visible) {
+    every('veille', 20 * MIN, () => ids.forEach((id) => need(id, ['dau', 'robH', 'ccuH'], 7)));
+    return;
+  }
+  every('public', 20e3, () => publicInfo(ids));
+  if (S.view === 'jeu' && S.id) {
+    const id = S.id,
+      g = G(id),
+      page = S.page;
+    if (!g.ready) return;
+    need(id, NEEDS[page] || [], 0);
+    need(id, NEEDS.resume, 3);
+    for (const k of ['ventes', 'retention', 'joueurs', 'arrivees']) need(id, NEEDS[k], 6);
+    every('live' + id, page === 'direct' ? 10e3 : 20e3, () => pollLive(id));
+    every('days' + id, page === 'resume' ? 40e3 : 2 * MIN, () => pollDays(id));
+    every('cards' + id, 60e3, () => loadCards(id));
+    if (page === 'direct' && !isLive(g)) every('servers' + id, 30e3, () => publicServers(id));
+    if (!g.votesAt || page === 'avis') every('votes' + id, HOUR, () => votes(id));
+    if (page === 'mesure') loadEvents(id);
+  } else if (S.view === 'jeux') {
+    for (const id of ids) {
+      if (!G(id).ready) continue;
+      need(id, NEEDS.jeux, 4);
+      every('live' + id, 60e3, () => pollLive(id));
+      every('days' + id, 10 * MIN, () => pollDays(id));
+    }
+  }
+}
+// Le bilan : quelques minutes après minuit UTC, le temps que les serveurs envoient leurs derniers comptes.
+async function bilan(ids) {
+  const d = today() - 1,
+    done = [],
+    out = [];
+  for (const id of ids) {
+    const g = G(id),
+      game = gameOf(id);
+    if (!g.ready || !game) continue;
+    const official = has(g, 'dau') && last(g, 'dau') >= d * DAY;
+    if ((g.told || 0) < d && Date.now() % DAY > SETTLE) {
+      await pollDays(id);
+      need(id, ['robH', 'ccuH', 'dau'], 2);
+      if (g.days[d] && covered(g, d)) {
+        if (g.told && !official) done.push(game);
+        g.told = d;
+        keep(id);
+      }
+    }
+    if (official && (g.toldOff || 0) < d) {
+      if (g.toldOff) out.push(game);
+      g.toldOff = d;
+      keep(id);
+    }
+  }
+  const tell = (list, text) => {
+    if (list.length)
+      toast(`${text} · ${list.length > 1 ? `${list.length} jeux` : list[0].name}`, '', {
+        label: 'Voir',
+        run: () => openGame(list[0].universeId, 'resume'),
+      });
+  };
+  tell(done, `Bilan du ${dayName(d)} calculé`);
+  tell(out, `Roblox a publié ses chiffres du ${dayName(d)}`);
+}
+
+// ---------- Démarrage ----------
+export function enter() {
+  const p = me();
+  clearQueue();
+  if (!p) {
+    S.wizard = false;
+    return start('welcome');
+  }
+  if (!p.key) {
+    S.wizard = true;
+    return start('key');
+  }
+  if (!p.games.length) {
+    S.wizard = true;
+    return start('add');
+  }
+  S.wizard = false;
+  Promise.all(p.games.map((g) => open(g.universeId))).then(() => {
+    tick();
+    redraw();
+  });
+  icons(p.games)
+    .then(() => {
+      saveDb();
+      redraw();
+    })
+    .catch(() => {});
+  return start('jeux', cfg.start === 'last' && gameOf(p.lastGame) ? () => openGame(p.lastGame) : null);
+}
+let kept = null;
+export async function startDemo() {
+  const { demoNet, pastLive, PROFILE } = await import('./data/demo.js');
+  kept = { active: db.active, profiles: db.profiles };
+  forget();
+  clearQueue();
+  setDemo(demoNet);
+  db.profiles = [PROFILE()];
+  useProfile(db.profiles[0]);
+  for (const x of me().games) G(x.universeId).lh = pastLive(x.universeId);
+  for (const k in clock) delete clock[k];
+  enter();
+}
+export function stopDemo() {
+  forget();
+  clearQueue();
+  setDemo(null);
+  db.profiles = kept ? kept.profiles : [];
+  db.active = kept ? kept.active : null;
+  kept = null;
+  for (const k in clock) delete clock[k];
+  useProfile(me());
+  enter();
+}
+const say = (n, t) => {
+  S.splash = [n, t];
+  render(true);
+};
+async function ping() {
+  try {
+    const r = await Promise.race([net('GET', 'https://games.roblox.com/v1/games?universeIds=1', { tries: 1 }), wait(6000).then(() => null)]);
+    return !!(r && r.status > 0);
+  } catch {
+    return false;
+  }
+}
+// Test de lancement (fabrication sur GitHub uniquement) : vérifie l'affichage, le stockage et l'accès à Roblox, puis ferme.
+async function selfTest() {
+  let on = false;
+  try {
+    on = await smoke(null);
+  } catch {
+    return;
+  }
+  if (!on) return;
+  const r = {
+    view: S.view,
+    version: APP.version,
+    platform: APP.platform,
+    crypto: hasCrypto(),
+    fonts: document.fonts.check('600 20px Outfit'),
+    ua: navigator.userAgent,
+  };
+  try {
+    await saveFile('test-lancement', { ok: 1 });
+    r.storage = ((await loadFile('test-lancement')) || {}).ok === 1;
+    await deleteFile('test-lancement');
+  } catch (e) {
+    r.storage = String(e);
+  }
+  try {
+    r.roblox = (await net('GET', 'https://games.roblox.com/v1/games?universeIds=1', { tries: 1 })).status;
+  } catch (e) {
+    r.roblox = String(e);
+  }
+  try {
+    await net('GET', 'https://example.com/', { tries: 1 });
+    r.blocked = false;
+  } catch {
+    r.blocked = true;
+  }
+  await startDemo();
+  await wait(2500);
+  r.demo = S.view;
+  r.pages = {};
+  for (const p of Object.keys(GAME)) {
+    window.__lastError = '';
+    openGame(db.profiles[0].games[0].universeId, p);
+    await wait(1500);
+    r.pages[p] = window.__lastError || document.querySelectorAll('#view .card, #view .tile').length;
+  }
+  smoke(r).catch(() => {});
+}
+async function boot() {
+  applyLook();
+  if (!hasCore()) {
+    S.view = 'nobridge';
+    render(false);
+    return;
+  }
+  const t0 = Date.now();
+  S.view = 'splash';
+  S.splash = [18, 'Démarrage…'];
+  render(false);
+  await appInfo();
+  say(38, 'Lecture de ton compte…');
+  try {
+    await loadDb();
+  } catch {
+    say(38, 'Compte illisible : on repart de zéro');
+    await wait(900);
+  }
+  say(64, 'Connexion à Roblox…');
+  APP.online = await ping();
+  const p = me();
+  if (p && p.games.length) {
+    say(82, 'Tes jeux…');
+    await Promise.all(p.games.map((g) => open(g.universeId)));
+    if (APP.online) await Promise.race([publicInfo(p.games.map((g) => g.universeId)).catch(() => {}), wait(2500)]);
+  }
+  say(100, APP.online ? 'Prêt' : 'Hors connexion : derniers chiffres gardés');
+  await wait(Math.max(260, 1000 - (Date.now() - t0)));
+  if (APP.demo) {
+    await startDemo();
+    if (APP.demo !== 'jeux') openGame(me().games[0].universeId, APP.demo);
+  } else {
+    enter();
+    selfTest();
+  }
+  setInterval(tick, 2500);
+  checkUpdate()
+    .then((u) => {
+      if (u) {
+        S.update = u;
+        redraw();
+      }
+    })
+    .catch(() => {});
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') tick();
+});
+addEventListener('online', () => {
+  APP.online = true;
+  tick();
+  redraw();
+});
+addEventListener('offline', () => {
+  APP.online = false;
+  redraw();
+});
+setInterval(() => {
+  if (document.visibilityState === 'visible' && !BARE.has(S.view)) redraw();
+}, 20e3); // « il y a 2 min » reste juste
+export { testLink };
+boot();

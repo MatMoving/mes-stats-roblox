@@ -1,12 +1,15 @@
 {
   "name": "mes-stats",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Mes Stats - les statistiques de tes jeux Roblox (Windows et Android)",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "script": "node scripts/script.mjs",
+    "test": "node scripts/script.mjs --verifier && node tests/calculs.mjs",
+    "format": "npx prettier@3 --write \"ui/js/**/*.js\" \"ui/css/*.css\" \"tests/*.mjs\" \"scripts/*.mjs\""
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

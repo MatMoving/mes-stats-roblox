@@ -1,0 +1,6 @@
+ui/js/ui/icons.js
+ui/js/data/script.js
+src-tauri/
+site/
+*.md
+*.yml

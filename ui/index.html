@@ -1,30 +1,22 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="marron" data-motion="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#15110f">
+<meta name="theme-color" content="#14100e">
 <title>Mes Stats</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/main.js"></script>
 </head>
-<body>
-<header class="top">
-  <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><span>Mes Stats</span></div>
-  <button id="home" class="iconbtn" type="button" aria-label="Retour à la liste des jeux" title="Mes jeux" hidden>⌂</button>
-  <select id="game" aria-label="Choisir le jeu" hidden></select>
-  <button id="fresh" class="fresh" type="button" title="Actualiser" hidden></button>
-  <button id="gear" class="iconbtn" type="button" aria-label="Réglages" title="Réglages" hidden>⚙</button>
-</header>
-<nav class="tabs" id="tabs" hidden>
-  <button data-tab="direct" class="on">Direct</button>
-  <button data-tab="activite">Activité</button>
-  <button data-tab="ventes">Ventes</button>
-  <button data-tab="joueurs">Joueurs</button>
-  <button data-tab="acquisition">Arrivées</button>
-</nav>
-<main id="view" class="viz-root"></main>
-<div id="tip" class="tip" hidden></div>
-<script src="app.js"></script>
+<body class="bare">
+<aside id="side"></aside>
+<div>
+  <header id="top"></header>
+  <main id="view"></main>
+  <nav id="dock" aria-label="Écrans"></nav>
+</div>
 </body>
 </html>

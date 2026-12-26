@@ -33,3 +33,29 @@ fi
 echo "Interface : affichée."
 if grep -q "version [0-9]" ecran.xml; then echo "Cœur Rust : répond (version lue par l'interface)."; else echo "ÉCHEC : la version n'est pas affichée, le cœur Rust ne répond pas."; exit 1; fi
 if grep -q "Roblox joignable" ecran.xml; then echo "Roblox : joignable depuis l'application."; else echo "ÉCHEC : Roblox n'a pas répondu depuis l'application."; exit 1; fi
+
+# Photos : la démonstration, sur l'accueil puis dans un jeu. Une photo manquée ne fait pas échouer la fabrication.
+mkdir -p photos
+toucher() { # touche au milieu du premier élément qui contient ce texte
+  adb shell uiautomator dump /sdcard/ecran.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ecran.xml > ecran.xml 2>/dev/null || true
+  local point
+  point=$(python3 - "$1" <<'PY'
+import re, sys
+for noeud in re.findall(r'<node [^>]*>', open('ecran.xml', encoding='utf8', errors='ignore').read()):
+    if sys.argv[1] in noeud:
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', noeud)
+        x1, y1, x2, y2 = map(int, b.groups())
+        if x2 > x1 and y2 > y1:
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+PY
+)
+  [ -n "$point" ] && adb shell input tap $point && echo "Touché : $1"
+}
+adb exec-out screencap -p > photos/android-bienvenue.png || true
+toucher "Voir une d" && sleep 9 && adb exec-out screencap -p > photos/android-jeux.png || true
+toucher "Bataille de Coussins" && sleep 9 && adb exec-out screencap -p > photos/android-resume.png || true
+toucher "Direct" && sleep 7 && adb exec-out screencap -p > photos/android-direct.png || true
+ls -l photos
+exit 0

@@ -132,6 +132,9 @@ fn open_url(app: AppHandle, url: String) -> Result<(), String> {
 struct AppInfo {
     version: String,
     platform: &'static str,
+    /// Écran à ouvrir en démonstration, pour les captures faites pendant la fabrication
+    /// (variable MES_STATS_DEMO). Absent en usage normal.
+    demo: Option<String>,
 }
 
 /// Version installée et système (« windows », « android »…).
@@ -140,6 +143,7 @@ fn app_info(app: AppHandle) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
         platform: std::env::consts::OS,
+        demo: std::env::var("MES_STATS_DEMO").ok(),
     }
 }
 
