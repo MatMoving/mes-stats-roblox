@@ -14,7 +14,10 @@ const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const day = (m, o) => ({ m, g: 'OneDay', n: 62, lag: 0, ...o });
 const minute = (m, o) => ({ m, g: 'OneMinute', n: 180, every: 55e3, ...o });
 const total = (m, by, n, o) => ({ m, g: 'None', n, by, lag: 0, ...o });
-const NEW = [{ dimension: 'IsNewUser', values: ['New'], operation: 'In' }];
+const only = (dimension, ...values) => [{ dimension, values, operation: 'In' }];
+const NEW = only('IsNewUser', 'New'),
+  HOME = only('AcquisitionSource', 'HomeRecommendation');
+const signal = (m) => day(m, { n: 31, lag: 1 });
 export const CAT = {
   ccuM: minute('PeakConcurrentPlayers'),
   medM: minute('SessionDurationSecondsP50'),
@@ -40,43 +43,101 @@ export const CAT = {
   cvr: day('PayingUsersCVR'),
   arppu: day('AverageRevenuePerPayingUser'),
   arpu: day('AverageRevenuePerUser'),
-  revSrc: day('DailyRevenue', { by: 'RevenueSource', n: 31 }),
-  revBal: day('DailyRevenue', { by: 'BalanceType', n: 31 }),
+  revSrc: day('DailyRevenue', { by: 'RevenueSource', n: 34 }),
+  revBal: day('DailyRevenue', { by: 'BalanceType', n: 34 }),
   prod7: total('ItemMonetizationRevenue', 'ProductKey', 7, { limit: 10, now: true }),
   prod30: total('ItemMonetizationRevenue', 'ProductKey', 30, { limit: 10, now: true }),
   ptr: day('RFYPlayThroughRate'),
-  src: day('DailyActiveUsers', { by: 'AcquisitionSource', n: 31 }),
-  srcNew: day('UniqueUsersWithPlaySessions', { by: 'AcquisitionSource', f: NEW, n: 31 }),
-  imp: day('UniqueUsersWithImpressions', { by: 'AcquisitionSource', f: NEW, n: 31 }),
-  d1Src: day('ForwardD1Retention', { by: 'AcquisitionSource', n: 31, lag: 1 }),
+  src: day('DailyActiveUsers', { by: 'AcquisitionSource', n: 34 }),
+  srcNew: day('UniqueUsersWithPlaySessions', { by: 'AcquisitionSource', f: NEW, n: 34 }),
+  imp: day('UniqueUsersWithImpressions', { by: 'AcquisitionSource', f: NEW, n: 34 }),
+  d1Src: day('ForwardD1Retention', { by: 'AcquisitionSource', n: 34, lag: 1 }),
   playSrc: total('AveragePlayTimeMinutesPerDAU', 'FirstPlayAcquisitionSource', 7),
-  plat: day('DailyActiveUsers', { by: 'Platform', n: 31 }),
+  plat: day('DailyActiveUsers', { by: 'Platform', n: 34 }),
   pays: total('DailyActiveUsers', 'Country', 7, { limit: 8 }),
   first: total('TotalSessionsEndedInBucket', 'SessionTimeBucket', 7, { limit: 40 }),
-  adUsd: day('SponsoredAdsSpendUsd', { n: 31 }),
-  adClic: day('SponsoredAdsClicks', { n: 31 }),
-  adVue: day('SponsoredAdsImpressions', { n: 31 }),
+  adUsd: day('SponsoredAdsSpendUsd', { n: 34 }),
+  adClic: day('SponsoredAdsClicks', { n: 34 }),
+  adVue: day('SponsoredAdsImpressions', { n: 34 }),
   peakD: day('PeakConcurrentPlayers', { n: 27 }),
   medD: day('SessionDurationSecondsP50', { n: 27 }),
+  // Ce que Roblox regarde pour recommander un jeu sur l'accueil (joueurs venus de l'accueil seulement).
+  hImp: day('UniqueUsersWithImpressions', { f: HOME, n: 34 }),
+  hPlay: day('UniqueUsersWithPlaySessions', { f: HOME, n: 34 }),
+  s60: signal('RFYDuration0To60'),
+  s180: signal('RFYDuration61To180'),
+  sPt1: signal('RFYD1Playtime'),
+  sPt7: signal('RFYD2To7Playtime'),
+  sPt28: signal('RFYD8To28Playtime'),
+  sPd7: signal('RFYD2To7PlayDays'),
+  sPd28: signal('RFYD8To28PlayDays'),
+  sCo1: signal('RFYD1CoplayDays'),
+  sCo7: signal('RFYD2To7CoplayDays'),
+  sCo28: signal('RFYD8To28CoplayDays'),
+  sQp1: signal('RFYD1QualifiedPlaySessions'),
+  sQp7: signal('RFYD2To7QualifiedPlaySessions'),
+  sQp28: signal('RFYD8To28QualifiedPlaySessions'),
+  sRb1: signal('RFYD1RobuxSpend'),
+  sRb7: signal('RFYD2To7RobuxSpend'),
+  sRb28: signal('RFYD8To28RobuxSpend'),
 };
 // Ce dont chaque écran a besoin, dans l'ordre d'importance.
 export const NEEDS = {
   jeux: ['ccuH', 'robH', 'dau', 'rev'],
-  resume: ['dau', 'play', 'd1', 'd7', 'cvr', 'arppu', 'ptr', 'nouv', 'ccuH', 'robH', 'ses', 'rev', 'pay', 'coh', 'src', 'prod7'],
+  resume: ['dau', 'play', 'd1', 'd7', 'cvr', 'arppu', 'ptr', 'nouv', 'ccuH', 'robH', 'ses', 'rev', 'pay', 'coh', 'src', 'prod7', 'imp', 'srcNew'],
   direct: ['ccuM', 'medM', 'fpsM', 'crashM', 'ccuH', 'robH', 'verM', 'cfpsM'],
   joueurs: ['dau', 'nouv', 'ses', 'play', 'len', 'peakD', 'medD', 'first', 'plat', 'mau', 'stick', 'pays'],
   retention: ['d1', 'd7', 'd30', 'coh', 'nouv', 'dau', 'd1Src', 'srcNew', 'first'],
   ventes: ['rev', 'pay', 'cvr', 'arppu', 'arpu', 'robH', 'prod7', 'prod30', 'revSrc', 'revBal', 'dau'],
   arrivees: ['src', 'srcNew', 'imp', 'ptr', 'd1Src', 'playSrc', 'nouv', 'adUsd', 'adClic', 'adVue', 'pays'],
   avis: [],
-  mesure: [],
+  funnels: ['srcNew', 'imp', 'first', 'd1', 'd7', 'nouv', 'dau'],
+  algo: [
+    'ptr',
+    'hImp',
+    'hPlay',
+    's60',
+    'sPt1',
+    'sPt7',
+    'sPd7',
+    'dau',
+    's180',
+    'sPt28',
+    'sPd28',
+    'sQp1',
+    'sQp7',
+    'sCo1',
+    'sCo7',
+    'sRb1',
+    'sRb7',
+    'sQp28',
+    'sCo28',
+    'sRb28',
+  ],
 };
 
 // ---------- Données d'un jeu ----------
-// q : réponses de Roblox · cards : repères · days : journées comptées par le script du jeu · lh : relevés du direct, minute par minute
+// q : réponses de Roblox · cards et bm : repères · hd : détail d'anciens jours · days : journées comptées par le script du jeu
+// curve : la courbe de chaque journée tenue par le script · lh : relevés faits par l'application, minute par minute
 const games = {};
 export const G = (id) =>
-  games[id] || (games[id] = { id, ready: false, q: {}, cards: {}, days: {}, lh: [], votes: [], info: null, servers: null, live: null, auth: 0 });
+  games[id] ||
+  (games[id] = {
+    id,
+    ready: false,
+    q: {},
+    cards: {},
+    bm: {},
+    days: {},
+    curve: {},
+    hd: {},
+    lh: [],
+    votes: [],
+    info: null,
+    servers: null,
+    live: null,
+    auth: 0,
+  });
 export function forget(id) {
   if (id) delete games[id];
   else for (const k in games) delete games[k];
@@ -86,7 +147,27 @@ export const onData = (fn) => listeners.add(fn);
 export const changed = (id) => {
   for (const fn of listeners) fn(id);
 };
-const KEEP = ['q', 'cards', 'cardsAt', 'days', 'daysAt', 'since', 'lh', 'votes', 'info', 'infoAt', 'ev', 'evAt', 'liveSeen', 'told'];
+const KEEP = [
+  'q',
+  'cards',
+  'cardsAt',
+  'bm',
+  'fn',
+  'hd',
+  'days',
+  'curve',
+  'daysAt',
+  'since',
+  'lh',
+  'votes',
+  'info',
+  'infoAt',
+  'ev',
+  'evAt',
+  'liveSeen',
+  'probe',
+  'told',
+];
 export async function open(id) {
   const g = G(id);
   if (g.ready) return g;
@@ -108,6 +189,7 @@ export function keep(id) {
     if (!g) return;
     const o = { v: 2 };
     for (const k of KEEP) if (g[k] != null) o[k] = g[k];
+    if (o.q) o.q = Object.fromEntries(Object.entries(o.q).filter(([k]) => !k.startsWith('x:'))); // les détails ouverts à la demande ne sont pas gardés
     saveFile('jeu-' + id, o);
   }, 1500);
 }
@@ -171,10 +253,10 @@ export async function askValues(key, id, metric, dimension, days) {
   });
   if (!r.ok && r.status !== 202) throw httpError(r.status, r.json);
   const v = ((await finish(r, key)).values || []).find((x) => x.dimension === dimension);
-  return ((v && v.values) || []).map((x) => x.displayValue || x.value).filter(Boolean);
+  return ((v && v.values) || []).filter((x) => x.value).map((x) => ({ value: x.value, name: x.displayValue || x.value }));
 }
 export function bodyOf(c, now = Date.now(), cut = 1) {
-  const step = c.g === 'OneMinute' ? MIN : c.g === 'OneHour' ? HOUR : DAY;
+  const step = c.g === 'OneMinute' ? MIN : c.g === 'HalfHour' ? 30 * MIN : c.g === 'OneHour' ? HOUR : DAY;
   // Les totaux portent sur des jours complets ; les autres vont jusqu'au moment présent.
   const end = c.g === 'None' && !c.now ? Math.floor(now / DAY) * DAY : (Math.floor(now / step) + 1) * step;
   const body = { metric: c.m, granularity: c.g, startTime: iso(end - Math.max(Math.min(7, c.n), Math.ceil(c.n / cut)) * step), endTime: iso(end) };
@@ -257,6 +339,11 @@ export function isDue(g, k, now = Date.now()) {
   if (c.g === 'None') return age > 12 * HOUR;
   return age > (last(g, k) / DAY >= today() - 1 - c.lag ? 12 * HOUR : official ? 45 * MIN : 3 * HOUR);
 }
+// Une question posée seulement quand on ouvre une grande fenêtre. La clé commence par « x: ».
+export const extra = (key, c) => {
+  CAT[key] = CAT[key] || { lag: 0, ...c };
+  return key;
+};
 export function want(id, key, pr) {
   const g = G(id),
     p = me();
@@ -305,6 +392,46 @@ export function need(id, keys, pr = 0) {
       n++;
     }
   return n;
+}
+// ---------- Détail d'un ancien jour ----------
+// Les heures et les ventes d'une journée passée ne sont demandées que si on ouvre cette journée.
+const OLD = {
+  ccuH: (d) => ({ metric: 'PeakConcurrentPlayers', granularity: 'OneHour', startTime: iso((d - 1) * DAY), endTime: iso((d + 1) * DAY) }),
+  robH: (d) => ({ metric: 'ItemMonetizationRevenue', granularity: 'OneHour', startTime: iso((d - 1) * DAY), endTime: iso((d + 1) * DAY) }),
+  prod: (d) => ({
+    metric: 'ItemMonetizationRevenue',
+    granularity: 'None',
+    startTime: iso(d * DAY),
+    endTime: iso((d + 1) * DAY),
+    breakdown: ['ProductKey'],
+    limit: 10,
+  }),
+};
+export const oldDay = (g, k, d) => (g.hd[`${k}/${d}`] || {}).r;
+export function needDay(id, d) {
+  const g = G(id),
+    p = me();
+  if (!p || !p.key || g.auth) return;
+  for (const k in OLD) {
+    if (k !== 'prod' && d >= today()) continue; // déjà dans les deux derniers jours
+    const tag = `${k}/${d}`,
+      q = g.hd[tag] || (g.hd[tag] = { try: 0 });
+    if ((q.at && (d < today() || Date.now() - q.at < 10 * MIN)) || Date.now() - q.try < 2 * MIN) continue;
+    enqueue(`${id}/${tag}`, 1, async () => {
+      q.try = Date.now();
+      try {
+        const r = await askMetric(p.key, id, OLD[k](d));
+        q.r = k === 'prod' ? r : (r[0] || { p: [] }).p;
+        q.at = Date.now();
+      } catch (e) {
+        if (e.status === 429) throw e;
+      }
+      const old = Object.keys(g.hd).filter((x) => x !== tag);
+      if (old.length > 60) for (const x of old.slice(0, old.length - 60)) delete g.hd[x];
+      keep(id);
+      changed(id);
+    });
+  }
 }
 export const progress = (g, keys) => {
   const list = keys.filter((k) => CAT[k]);
@@ -391,6 +518,101 @@ export async function icons(list) {
   return true;
 }
 
+// ---------- Trouver ses jeux ----------
+async function describe(ids) {
+  const list = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await net('GET', `https://games.roblox.com/v1/games?universeIds=${ids.slice(i, i + 50).join(',')}`);
+    if (!r.ok) throw new Error('Roblox ne répond pas (HTTP ' + r.status + ').');
+    for (const g of r.json.data || [])
+      list.push({
+        universeId: String(g.id),
+        name: g.name,
+        placeId: String(g.rootPlaceId || ''),
+        icon: '',
+        cover: '',
+        playing: g.playing,
+        visits: g.visits,
+      });
+  }
+  await icons(list);
+  return list;
+}
+// La clé peut-elle lire les statistiques de ce jeu ? (question légère, hors de la limite des 30 par minute)
+async function canRead(key, id) {
+  const r = await net(
+    'GET',
+    `https://apis.roblox.com/universe-analytics-insights/v2/universes/${id}/insights/benchmark-scorecard?metric=AveragePlayTimeMinutesPerDAU`,
+    {
+      key,
+      tries: 1,
+    },
+  );
+  return r.ok ? true : r.status === 401 || r.status === 403 ? false : null;
+}
+// À qui est cette clé, et jusqu'à quand elle marche.
+export async function whoIs(key) {
+  const who = await net('POST', 'https://apis.roblox.com/api-keys/v1/introspect', { body: { apiKey: key } });
+  if (!who.ok) throw httpError(who.status, who.json);
+  const k = who.json,
+    user = k.authorizedUserId,
+    info = { at: Date.now(), name: k.name || '', until: Date.parse(k.expirationTimeUtc) || 0, enabled: k.enabled !== false && !k.expired };
+  const [name, face] = user
+    ? await Promise.all([
+        net('GET', `https://users.roblox.com/v1/users/${user}`, { tries: 1 }).catch(() => null),
+        net('GET', `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${user}&size=150x150&format=Png&isCircular=false`, {
+          tries: 1,
+        }).catch(() => null),
+      ])
+    : [null, null];
+  return {
+    info,
+    id: user,
+    scopes: k.scopes || [],
+    user:
+      name && name.ok && name.json.name
+        ? { id: String(user), name: name.json.name, avatar: (face && face.ok && ((face.json.data || [])[0] || {}).imageUrl) || '' }
+        : null,
+  };
+}
+// Tous les jeux publics que cette clé peut lire : ceux du compte, puis ceux des groupes où il a un rôle.
+export async function discover(key) {
+  const { info, id: user, scopes, user: owner } = await whoIs(key);
+  const from = new Map(); // jeu → d'où il vient
+  for (const s of scopes) for (const id of s.universeIds || []) if (/^\d+$/.test(id)) from.set(String(id), '');
+  const list = async (url, name) => {
+    const r = await net('GET', url, { tries: 1 }).catch(() => null);
+    for (const g of (r && r.ok && r.json.data) || []) if (!from.get(String(g.id))) from.set(String(g.id), name);
+  };
+  if (user) {
+    await list(`https://games.roblox.com/v2/users/${user}/games?accessFilter=2&limit=50&sortOrder=Desc`, 'Ton compte');
+    const r = await net('GET', `https://groups.roblox.com/v1/users/${user}/groups/roles`, { tries: 1 }).catch(() => null),
+      groups = ((r && r.ok && r.json.data) || [])
+        .filter((x) => x.group && x.role && x.role.rank > 1) // rang 1 : simple membre
+        .sort((a, b) => b.role.rank - a.role.rank)
+        .slice(0, 24);
+    for (let i = 0; i < groups.length; i += 4)
+      await Promise.all(
+        groups
+          .slice(i, i + 4)
+          .map((x) => list(`https://games.roblox.com/v2/groups/${x.group.id}/gamesV2?accessFilter=2&limit=50&sortOrder=Desc`, x.group.name)),
+      );
+  }
+  const ids = [...from.keys()].slice(0, 120),
+    read = {};
+  for (let i = 0; i < ids.length; i += 6)
+    await Promise.all(
+      ids.slice(i, i + 6).map(async (id) => {
+        read[id] = await canRead(key, id).catch(() => null);
+      }),
+    );
+  const open = ids.filter((id) => read[id] !== false),
+    games = open.length ? await describe(open) : [];
+  for (const g of games) g.from = from.get(g.universeId);
+  games.sort((a, b) => (b.playing || 0) - (a.playing || 0) || (b.visits || 0) - (a.visits || 0));
+  return { info, user: owner, games, closed: ids.length - open.length };
+}
+
 // Retrouve un ou plusieurs jeux à partir d'un lien (jeu, tableau de bord, groupe) ou d'un numéro.
 export async function findGames(text) {
   const t = String(text).trim();
@@ -412,17 +634,7 @@ export async function findGames(text) {
     ids = r.ok && (r.json.data || []).length ? [t] : await byPlace(t);
   } else throw new Error('Colle le lien de ton jeu (roblox.com/games/…), de son tableau de bord ou de ton groupe.');
   if (!ids.length) throw new Error('Jeu introuvable. Vérifie le lien.');
-  const r = await net('GET', `https://games.roblox.com/v1/games?universeIds=${ids.join(',')}`);
-  if (!r.ok) throw new Error('Roblox ne répond pas (HTTP ' + r.status + ').');
-  const list = (r.json.data || []).map((g) => ({
-    universeId: String(g.id),
-    name: g.name,
-    placeId: String(g.rootPlaceId || ''),
-    icon: '',
-    cover: '',
-  }));
-  await icons(list);
-  return list;
+  return describe(ids);
 }
 // Une seule question pour savoir si la clé lit les statistiques de ce jeu.
 export async function testKey(key, id) {

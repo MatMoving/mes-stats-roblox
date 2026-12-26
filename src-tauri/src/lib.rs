@@ -11,9 +11,11 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 /// Seuls serveurs que l'application a le droit de contacter.
-const ALLOWED_HOSTS: [&str; 4] = [
+const ALLOWED_HOSTS: [&str; 6] = [
     "apis.roblox.com",
     "games.roblox.com",
+    "groups.roblox.com",
+    "users.roblox.com",
     "thumbnails.roblox.com",
     "api.github.com",
 ];

@@ -1,11 +1,12 @@
 // Compte : bienvenue, clé API (avec le guide illustré), ajout de jeux, transfert vers un autre appareil.
 import { h } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
-import { card, btn, copyBtn, sureBtn, tag, toast } from '../ui/parts.js';
+import { card, btn, copyBtn, sureBtn, tag, toast, toggle, empty } from '../ui/parts.js';
 import { S, redraw, go, back, start } from '../core/nav.js';
 import { APP, KEYS_URL, openLink } from '../core/bridge.js';
-import { db, me, addProfile, removeProfile, saveDb, exportCode, importCode, hasCrypto, dropGameFile } from '../core/store.js';
-import { G, forget, findGames, testKey, need, NEEDS, publicInfo } from '../data/roblox.js';
+import { db, me, addProfile, removeProfile, saveDb, exportCode, importCode, hasCrypto, removeGame } from '../core/store.js';
+import { G, forget, findGames, discover, whoIs, testKey, need, NEEDS, publicInfo } from '../data/roblox.js';
+import { int, short, dayName, dayOf, DAY } from '../core/format.js';
 import { gameIcon } from './jeux.js';
 import { enter, startDemo } from '../main.js';
 
@@ -150,7 +151,9 @@ export function key() {
       const k = (f.key || '').trim();
       if (k.length < 20) return say('Cette clé est trop courte : colle la clé entière.', 'err');
       p.key = k;
+      p.rbx = null;
       saveDb();
+      seek(p);
       for (const g of p.games) {
         G(g.universeId).auth = 0;
         G(g.universeId).live = null;
@@ -230,7 +233,71 @@ export function key() {
   ];
 }
 
-// ---------- Ajouter ou retirer un jeu ----------
+// ---------- Mes jeux ----------
+// La clé suffit : Roblox dit à qui elle est, l'appli en déduit les jeux qu'elle peut lire.
+const mine = { key: '', at: 0, busy: false, err: '', games: [], closed: 0 };
+async function seek(p) {
+  if (mine.busy || !p || !p.key) return;
+  Object.assign(mine, { key: p.key, busy: true, err: '', games: mine.key === p.key ? mine.games : [] });
+  redraw();
+  try {
+    const r = await discover(p.key);
+    if (r.user) p.rbx = r.user;
+    p.keyInfo = r.info;
+    // Première installation : tout est coché d'avance.
+    if (S.wizard && !p.games.length) for (const g of r.games.slice(0, 12)) follow(p, g);
+    Object.assign(mine, { games: r.games, closed: r.closed });
+    saveDb();
+  } catch (e) {
+    mine.err =
+      e.status === 401 || e.status === 403
+        ? 'Roblox refuse cette clé : elle est mal copiée, supprimée ou expirée.'
+        : e.status
+          ? 'Roblox n’a pas donné la liste. Réessaie, ou colle un lien plus bas.'
+          : String(e.message || e);
+  }
+  mine.busy = false;
+  mine.at = Date.now();
+  redraw();
+}
+// Au démarrage, une fois par jour : à qui est la clé, et jusqu'à quand elle marche.
+export async function greet(p) {
+  if (!p || !p.key || (p.rbx && p.keyInfo && Date.now() - (p.keyInfo.at || 0) < DAY)) return;
+  try {
+    const r = await whoIs(p.key);
+    if (r.user) p.rbx = r.user;
+    p.keyInfo = r.info;
+    saveDb();
+    redraw();
+  } catch {
+    /* sans gravité : nouvel essai au prochain démarrage */
+  }
+}
+const follows = (p, id) => p.games.some((x) => x.universeId === id);
+function follow(p, g) {
+  if (follows(p, g.universeId)) return;
+  p.games.push({ universeId: g.universeId, name: g.name, placeId: g.placeId, icon: g.icon, cover: g.cover });
+  saveDb();
+  publicInfo([g.universeId]).catch(() => {});
+  if (p.key) need(g.universeId, NEEDS.jeux, 3);
+}
+function drop(p, id) {
+  removeGame(p, id);
+  forget(id);
+}
+// Le compte Roblox reconnu grâce à la clé.
+export const whoCard = (p) =>
+  p.rbx
+    ? h(
+        'div',
+        { class: 'who' },
+        p.rbx.avatar
+          ? h('img', { src: p.rbx.avatar, alt: '', width: 40, height: 40 })
+          : h('span', { class: 'gi', style: 'width:40px;height:40px' }, p.rbx.name.charAt(0).toUpperCase()),
+        h('div', null, h('b', null, p.rbx.name), h('small', null, 'Compte Roblox reconnu grâce à ta clé')),
+        icon('check', 18),
+      )
+    : null;
 const verdict = (t) =>
   !t
     ? null
@@ -255,6 +322,7 @@ export function add() {
   const p = me(),
     f = S.form;
   f.tests = f.tests || {};
+  if (p.key && mine.key !== p.key && !mine.busy) setTimeout(() => seek(me()), 0);
   const search = async () => {
     const text = (f.link || '').trim();
     if (!text) return;
@@ -271,24 +339,16 @@ export function add() {
     }
   };
   const take = async (g) => {
-    if (!p.games.some((x) => x.universeId === g.universeId)) {
-      p.games.push(g);
-      saveDb();
-    }
+    follow(p, g);
     f.tests[g.universeId] = { busy: true };
     redraw();
     f.tests[g.universeId] = p.key ? await testKey(p.key, g.universeId) : { ok: false, status: -1 };
-    publicInfo([g.universeId]).catch(() => {});
-    if (f.tests[g.universeId].ok) need(g.universeId, NEEDS.jeux, 3);
     redraw();
   };
-  const drop = (g) => {
-    p.games = p.games.filter((x) => x.universeId !== g.universeId);
-    forget(g.universeId);
-    saveDb();
-    dropGameFile(g.universeId);
-    redraw();
-  };
+  const seen = new Set(mine.games.map((g) => g.universeId)),
+    others = p.games.filter((g) => !seen.has(g.universeId)),
+    left = mine.games.filter((g) => !follows(p, g.universeId)),
+    line = (g, sub, control) => h('div', { class: 'gline', key: g.universeId }, gameIcon(g, 42), h('div', null, g.name, sub), control);
   return [
     S.wizard ? h('div', { class: 'rise', style: 'display:grid;justify-items:center;margin-bottom:20px' }, trail(2)) : null,
     h(
@@ -297,12 +357,96 @@ export function add() {
       h(
         'div',
         null,
-        h('h1', null, S.wizard ? 'Ajoute ton premier jeu' : 'Gérer mes jeux'),
-        h('p', null, 'Colle le lien du jeu, de son tableau de bord sur le Creator Hub, ou de ton groupe pour choisir parmi ses jeux.'),
+        h('h1', null, S.wizard ? 'Tes jeux' : 'Gérer mes jeux'),
+        h('p', null, 'L’appli trouve toute seule les jeux que ta clé peut lire : les tiens, et ceux des groupes où tu as un rôle.'),
       ),
+      whoCard(p),
     ),
     card(
-      { key: 'a', icon: 'search', title: 'Ajouter un jeu' },
+      {
+        key: 'mine',
+        icon: 'jeux',
+        title: 'Choisis les jeux à suivre',
+        sub: mine.busy
+          ? 'Recherche chez Roblox…'
+          : mine.games.length
+            ? `${mine.games.length} jeu${mine.games.length > 1 ? 'x' : ''} trouvé${mine.games.length > 1 ? 's' : ''} avec ta clé`
+            : '',
+        right: p.key
+          ? h(
+              'button',
+              {
+                class: 'ib' + (mine.busy ? ' spin' : ''),
+                type: 'button',
+                'aria-label': 'Chercher de nouveau',
+                disabled: mine.busy,
+                onclick: () => seek(p),
+              },
+              icon('refresh', 18),
+            )
+          : null,
+      },
+      !p.key
+        ? empty(
+            'key',
+            'Il manque ta clé API',
+            'C’est elle qui dit à l’appli quels jeux sont les tiens.',
+            btn('Ajouter ma clé', () => go('key'), { icon: 'key' }),
+          )
+        : null,
+      mine.busy && !mine.games.length
+        ? [1, 2, 3].map((i) =>
+            h(
+              'div',
+              { class: 'gline', key: 'w' + i },
+              h('div', { class: 'skel', style: 'width:42px;height:42px;border-radius:12px;flex:none' }),
+              h('div', { class: 'skel', style: 'height:18px' }),
+            ),
+          )
+        : null,
+      mine.err ? h('p', { class: 'msg err' }, mine.err) : null,
+      mine.games.map((g) =>
+        line(
+          g,
+          h('small', null, [g.from, `${int(g.playing || 0)} en jeu`, `${short(g.visits || 0)} visites`].filter(Boolean).join(' · ')),
+          toggle(
+            follows(p, g.universeId),
+            (on) => {
+              if (on) follow(p, g);
+              else drop(p, g.universeId);
+              redraw();
+            },
+            `Suivre ${g.name}`,
+          ),
+        ),
+      ),
+      others.map((g) =>
+        line(
+          g,
+          verdict(f.tests[g.universeId]) || h('small', null, 'Ajouté avec un lien'),
+          sureBtn('Retirer', () => (drop(p, g.universeId), redraw()), { kind: 'ghost small' }),
+        ),
+      ),
+      p.key && !mine.busy && mine.at && !mine.games.length && !mine.err
+        ? h('p', { class: 'note' }, 'Aucun jeu public trouvé pour cette clé. Colle un lien ci-dessous.')
+        : null,
+      left.length > 1
+        ? h(
+            'div',
+            { class: 'btns', style: 'margin-top:14px' },
+            btn(
+              `Tout suivre (${left.length})`,
+              () => {
+                for (const g of left) follow(p, g);
+                redraw();
+              },
+              { kind: 'ghost small', icon: 'plus' },
+            ),
+          )
+        : null,
+    ),
+    card(
+      { key: 'a', icon: 'link', title: 'Un jeu n’est pas dans la liste ?', sub: 'Colle le lien du jeu, de son tableau de bord ou de son groupe' },
       h(
         'div',
         { class: 'field stack' },
@@ -325,31 +469,13 @@ export function add() {
       ),
       message(),
       (f.found || []).map((g) =>
-        h(
-          'div',
-          { class: 'gline', key: g.universeId },
-          gameIcon(g, 42),
-          h('div', null, g.name),
-          p.games.some((x) => x.universeId === g.universeId)
-            ? tag('ajouté', 'g', 'check')
-            : btn('Ajouter', () => take(g), { kind: 'small', icon: 'plus', size: 15 }),
+        line(
+          g,
+          null,
+          follows(p, g.universeId) ? tag('ajouté', 'g', 'check') : btn('Ajouter', () => take(g), { kind: 'small', icon: 'plus', size: 15 }),
         ),
       ),
     ),
-    p.games.length
-      ? card(
-          { key: 'm', icon: 'jeux', title: 'Jeux suivis', sub: `${p.games.length} jeu${p.games.length > 1 ? 'x' : ''}` },
-          p.games.map((g) =>
-            h(
-              'div',
-              { class: 'gline', key: g.universeId },
-              gameIcon(g, 42),
-              h('div', null, g.name, verdict(f.tests[g.universeId])),
-              sureBtn('Retirer', () => drop(g), { kind: 'ghost small' }),
-            ),
-          ),
-        )
-      : null,
     h(
       'div',
       { class: 'btns', style: 'margin-top:16px', key: 'end' },
@@ -357,7 +483,7 @@ export function add() {
         ? [
             p.games.length
               ? btn(
-                  'Terminer',
+                  `Terminer avec ${p.games.length} jeu${p.games.length > 1 ? 'x' : ''}`,
                   () => {
                     S.wizard = false;
                     enter();
@@ -371,6 +497,13 @@ export function add() {
     ),
   ];
 }
+// « expire dans 12 jours », pour les réglages.
+export const keyLife = (p) => {
+  const k = p.keyInfo;
+  if (!k || !k.until) return '';
+  const d = Math.floor((k.until - Date.now()) / DAY);
+  return d < 0 ? 'expirée' : d < 45 ? `expire dans ${d} jour${d > 1 ? 's' : ''}` : `expire le ${dayName(dayOf(k.until))}`;
+};
 
 // ---------- Transférer un compte ----------
 const noCrypto = (title) => [

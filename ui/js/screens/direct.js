@@ -1,19 +1,20 @@
 // Maintenant : ce qui se passe dans le jeu à cet instant.
 import { h } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
-import { card, tile, tag, btn, hbars, empty } from '../ui/parts.js';
+import { card, tile, tag, btn, hbars, empty, age } from '../ui/parts.js';
 import { chart, spark, C } from '../ui/chart.js';
-import { S, redraw, go } from '../core/nav.js';
-import { DAY, HOUR, MIN, today, int, signed, secs, robux, nf, clockS } from '../core/format.js';
+import { S, redraw, go, openWin } from '../core/nav.js';
+import { DAY, HOUR, MIN, today, int, signed, secs, robux, nf } from '../core/format.js';
 import { pts, rows, has } from '../data/roblox.js';
-import { median, playersNow, isLive, FEW } from '../data/live.js';
-import { dayVsDay, waitOr } from './resume.js';
+import { dawn } from '../data/day.js';
+import { median, playersNow, playersLine, medianLine, sinceGap, flow, isLive, FEW } from '../data/live.js';
+import { dayVsDay, waitOr, kpiCard, moreTile } from './resume.js';
 
 const recent = (list, min) => list.filter((p) => p[0] > Date.now() - min * MIN);
 // Session médiane : celle du script (30 dernières minutes), sinon celle de Roblox lissée sur la même durée.
 export function liveMedian(g) {
   const l = g.live;
-  if (isLive(g) && l.counts) return { v: l.med, n: l.nFin, few: l.nFin < FEW, src: 'jeu' };
+  if (isLive(g) && l.counts) return { v: l.med, n: l.nFin, few: l.nFin < FEW, src: 'jeu', lo: l.lo, hi: l.hi };
   const p = recent(pts(g, 'medM'), 40)
     .map((x) => x[1])
     .filter((v) => v > 0);
@@ -21,14 +22,14 @@ export function liveMedian(g) {
 }
 const WHY = {
   vide: (n) => [
-    'Le script de ton jeu n’envoie rien',
+    n ? 'En attente d’un serveur avec le script' : 'Personne ne joue en ce moment',
     n
-      ? `Roblox compte pourtant ${int(n)} joueur${n > 1 ? 's' : ''} en jeu. Le script n’est sans doute pas dans la version publiée, ou les serveurs ouverts datent d’avant.`
-      : 'C’est normal s’il n’y a aucun joueur : le direct reprendra avec le premier.',
+      ? `Roblox compte ${int(n)} joueur${n > 1 ? 's' : ''} en jeu. Si ${n > 1 ? 'leur serveur est' : 'son serveur est'} ouvert depuis avant ta dernière publication, c’est normal : le direct démarrera avec le prochain serveur.`
+      : 'Le direct reprendra avec le premier joueur.',
   ],
   absent: () => [
     'Le direct n’est pas encore branché',
-    'Il manque le script MesStats dans ton jeu. En attendant, les chiffres viennent de Roblox, avec quelques minutes de retard.',
+    'Il manque le script MesStats dans ton jeu, ou aucun serveur n’a encore démarré avec. En attendant, les chiffres viennent de Roblox, avec quelques minutes de retard.',
   ],
   droit: () => ['Ta clé ne peut pas lire le direct', 'Ajoute à ta clé API le système « memory-stores » avec l’opération de lecture.'],
   erreur: () => ['Roblox ne répond pas', 'Nouvel essai automatique dans quelques secondes.'],
@@ -58,7 +59,7 @@ export function liveState(g) {
     ),
   );
 }
-function serverTable(g) {
+export function serverTable(g) {
   const script = isLive(g),
     list = script ? g.live.list : g.servers || [],
     sort = S.form.sort || 'players',
@@ -97,7 +98,7 @@ function serverTable(g) {
   return [
     h(
       'div',
-      { class: 'tablewrap', style: 'max-height:none' },
+      { class: 'tablewrap srv', style: 'max-height:none' },
       h(
         'table',
         null,
@@ -110,7 +111,7 @@ function serverTable(g) {
             h('th', null, 'Serveur'),
             head('players', 'Joueurs'),
             script ? head('ver', 'Version') : null,
-            script ? head('up', 'Ouvert depuis') : null,
+            script ? head('up', 'Ouvert') : null,
             head('fps', 'FPS'),
             script ? head('mem', 'Mémoire') : head('ping', 'Ping'),
           ),
@@ -181,34 +182,33 @@ function versions(g) {
   );
 }
 
-// Arrivées et départs minute par minute ; tant qu'on n'a pas assez de relevés, les arrivées heure par heure comptées par le script.
-function flowCard(g, lh, live) {
+// Arrivées et départs ; tant qu'on n'a pas assez de relevés, les arrivées heure par heure comptées par le script.
+function flowCard(g, live) {
   const t0 = today() * DAY,
-    hours = (d) => ((g.days[d] || {}).hj || []).map((v, i) => [t0 + i * HOUR, v]).filter((p) => d < today() || p[0] <= Date.now());
-  if (lh.length > 8) {
-    const slots = Math.max(30, Math.min(180, Math.round((lh[lh.length - 1].t - lh[0].t) / MIN) + 1));
+    hours = (d) => ((g.days[d] || {}).hj || []).map((v, i) => [t0 + i * HOUR, v]).filter((p) => d < today() || p[0] <= Date.now()),
+    f = flow(g);
+  if (f.j.length > 2)
     return card(
       {
         key: 'flux',
         icon: 'swap',
-        title: 'Arrivées et départs, par minute',
+        title: 'Arrivées et départs',
         help: 'flux',
-        sub: 'Vers le haut ceux qui entrent, vers le bas ceux qui partent',
+        sub: `Par minute, en moyenne sur 5 minutes${f.all ? ', comptés même appli fermée' : ''}`,
       },
       chart({
-        type: 'mirror',
+        hub: true,
         x: 'minute',
-        h: 200,
-        slots,
+        h: 210,
         whole: 2,
-        fmt: int,
+        fmt: (v) => `${nf(1).format(v)} /min`,
+        axis: (v) => nf(1).format(v),
         series: [
-          { id: 'j', name: 'Arrivées', color: C.aqua, p: lh.map((x) => [x.t, x.j]) },
-          { id: 'd', name: 'Départs', color: C.orange, down: true, p: lh.map((x) => [x.t, x.d]) },
+          { id: 'j', name: 'Arrivées', color: C.aqua, p: f.j },
+          { id: 'd', name: 'Départs', color: C.orange, p: f.d },
         ],
       }),
     );
-  }
   const now = hours(today()),
     old = hours(today() - 1);
   return card(
@@ -248,8 +248,10 @@ export function direct(g) {
     t0 = today() * DAY,
     hour = Math.floor(Date.now() / HOUR) * HOUR;
   const before = pts(g, 'ccuH').find((p) => p[0] === hour - DAY),
-    lh = g.lh.map((x) => ({ t: x[0] * MIN, p: x[1], s: x[2], j: x[3], d: x[4], f: x[5], m: x[6] })).filter((x) => x.t > Date.now() - 3 * HOUR);
-  const line = lh.length > 5 ? lh.map((x) => [x.t, x.p]) : recent(pts(g, 'ccuM'), 180).map((p) => [p[0], p[1]]);
+    lh = sinceGap(g)
+      .map((x) => ({ t: x[0] * MIN, s: x[2], f: x[5] }))
+      .filter((x) => x.t > Date.now() - 3 * HOUR);
+  const line = playersLine(g);
   const fps = live
       ? l.fps
       : (() => {
@@ -266,12 +268,7 @@ export function direct(g) {
       .filter((p) => p[0] >= t0 - DAY && p[0] <= hour - DAY)
       .reduce((a, p) => a + p[1], 0),
     servers = live ? l.list.length : g.servers ? g.servers.length : null;
-  const medLine =
-    lh.filter((x) => x.m >= 0).length > 5
-      ? lh.filter((x) => x.m >= 0).map((x) => [x.t, x.m])
-      : recent(pts(g, 'medM'), 180)
-          .filter((p) => p[1] > 0)
-          .map((p) => [p[0], p[1]]);
+  const medLine = medianLine(g);
   return [
     h(
       'div',
@@ -283,7 +280,11 @@ export function direct(g) {
           'span',
           { class: 'eyebrow' },
           h('i', { class: 'dot' + (live ? '' : ' warn') }),
-          live ? `En direct · relevé à ${clockS(l.t)}` : 'Chiffres de Roblox · quelques minutes de retard',
+          live
+            ? h('span', null, 'En direct · actualisé ', age(l.t))
+            : l && l.state === 'ok'
+              ? 'Mise à jour…'
+              : 'Chiffres de Roblox · quelques minutes de retard',
         ),
         h('h1', null, 'Maintenant'),
         h('p', null, 'Ce qui se passe dans ton jeu à cet instant.'),
@@ -297,6 +298,7 @@ export function direct(g) {
         key: 'hero',
         cls: 'hero',
         name: 'Joueurs en jeu',
+        go: () => openWin('ccu'),
         icon: 'joueurs',
         color: C.blue,
         help: 'ccu',
@@ -315,13 +317,19 @@ export function direct(g) {
         { class: 'grid', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' },
         tile({
           name: 'Serveurs',
+          go: () => openWin('serv'),
           icon: 'server',
           color: C.aqua,
           help: 'serveurs',
           live,
           v: servers,
           fmt: int,
-          note: servers && now.v != null ? `${nf(1).format(now.v / servers)} joueurs par serveur` : '',
+          note:
+            servers == null
+              ? 'en attente de Roblox'
+              : servers && now.v != null
+                ? `${nf(1).format(now.v / servers)} joueur${now.v / servers >= 2 ? 's' : ''} par serveur`
+                : '',
           spark:
             lh.length > 5
               ? spark(
@@ -332,6 +340,7 @@ export function direct(g) {
         }),
         tile({
           name: 'Session médiane',
+          go: () => openWin('med', { live: true }),
           icon: 'clock',
           color: C.violet,
           help: med.src === 'jeu' ? 'medlive' : 'medroblox',
@@ -339,7 +348,21 @@ export function direct(g) {
           v: med.v,
           fmt: secs,
           tag: med.v != null && med.few ? tag('peu de données', 'dash') : null,
-          note: med.src === 'jeu' ? (med.n ? `${int(med.n)} sessions finies en 30 min` : 'aucune session finie depuis 30 min') : 'donnée par Roblox',
+          note:
+            med.src === 'jeu'
+              ? med.n
+                ? `le milieu des ${int(med.n)} sessions finies en 30 min`
+                : 'aucune session finie depuis 30 min'
+              : 'donnée par Roblox',
+          more:
+            med.lo != null
+              ? h(
+                  'div',
+                  { class: 'ends' },
+                  h('span', null, 'Plus courte', h('b', null, secs(med.lo))),
+                  h('span', null, 'Plus longue', h('b', null, secs(med.hi))),
+                )
+              : null,
           spark: medLine.length > 5 ? spark(medLine, C.violet) : null,
         }),
       ),
@@ -349,6 +372,7 @@ export function direct(g) {
       { class: 'grid', key: 'g2' },
       tile({
         name: 'Arrivées − départs',
+        go: () => openWin('flux'),
         icon: 'swap',
         color: C.green,
         help: 'flux',
@@ -359,6 +383,7 @@ export function direct(g) {
       }),
       tile({
         name: 'Images par seconde',
+        go: () => openWin('fps'),
         icon: 'gauge',
         color: C.green,
         help: 'fps',
@@ -370,6 +395,7 @@ export function direct(g) {
       }),
       tile({
         name: 'Serveurs plantés',
+        go: () => openWin('crash'),
         icon: 'bug',
         color: C.red,
         help: 'crash',
@@ -380,6 +406,7 @@ export function direct(g) {
       }),
       tile({
         name: 'Robux du jour',
+        go: () => openWin('rob'),
         icon: 'ventes',
         color: C.yellow,
         help: 'robjour',
@@ -388,6 +415,31 @@ export function direct(g) {
         note: has(g, 'robH') ? `hier à cette heure : ${robux(robOld)}` : '',
       }),
     ),
+    g.days[today()]
+      ? [
+          h(
+            'div',
+            { class: 'st', key: 'st' },
+            'Ta journée, calculée en direct',
+            h('span', { class: 'src direct' }, h('i', { class: 'dot' }), age(g.days[today()].t1 * 1000)),
+          ),
+          h(
+            'p',
+            { class: 'note', key: 'stn', style: 'margin:-4px 2px 12px' },
+            `${int(g.days[today()].s)} session${g.days[today()].s > 1 ? 's' : ''} finie${g.days[today()].s > 1 ? 's' : ''} depuis minuit UTC. Chaque nouvelle s’ajoute en ${g.days[today()].v >= 3 ? 'une minute' : 'deux minutes'} ; le temps des joueurs encore en partie compte déjà.${dawn() ? ' C’est le début de la journée : ça va encore beaucoup bouger.' : ''}`,
+          ),
+          h(
+            'div',
+            { class: 'grid k3', key: 'day' },
+            ['play', 'd1', 'd7'].map((k) => kpiCard(g, k, 1, { day: today() })),
+          ),
+          h(
+            'div',
+            { class: 'grid', key: 'day2' },
+            ['dau', 'nw', 'ses', 'pay'].map((k) => moreTile(g, k, 1, { day: today(), brief: true, key: 'j' + k })),
+          ),
+        ]
+      : null,
     card(
       { key: 'pvs', icon: 'activity', title: 'Joueurs, aujourd’hui et hier', sub: 'Le plus grand nombre de joueurs à chaque heure' },
       waitOr(
@@ -400,7 +452,7 @@ export function direct(g) {
     h(
       'div',
       { class: 'cols', key: 'c1' },
-      flowCard(g, lh, live),
+      flowCard(g, live),
       card(
         {
           key: 'med',

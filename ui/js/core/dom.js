@@ -198,6 +198,31 @@ export function animate(ms, step, done) {
   };
 }
 
+// Texte qui se relit tout seul chaque seconde (« il y a 12 s »), sans redessiner l'écran.
+const beats = new Set();
+let beat = 0;
+export function ticking(read, cls) {
+  return part('tick', 'span', cls || 'tick', { read }, (n, p) => {
+    const set = () => {
+      const t = p.read();
+      if (n.textContent !== t) n.textContent = t;
+    };
+    set();
+    beats.add(set);
+    if (!beat)
+      beat = setInterval(() => {
+        if (document.visibilityState === 'visible') for (const f of beats) f();
+      }, 1000);
+    return {
+      update: (q) => {
+        p = q;
+        set();
+      },
+      stop: () => beats.delete(set),
+    };
+  });
+}
+
 // Nombre animé : compte à l'arrivée, glisse vers la nouvelle valeur ensuite. `live` : clignote en vert ou en rouge quand il bouge.
 export function num(value, fmt, live) {
   return part('num', 'span', 'num', { value, fmt, live }, (n, p) => {

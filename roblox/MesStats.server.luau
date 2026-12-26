@@ -1,9 +1,9 @@
 --!strict
--- MesStats 2 — compte ce qui se passe dans le jeu, pour l'application Mes Stats.
+-- MesStats 3 — compte ce qui se passe dans le jeu, pour l'application Mes Stats.
 --
 -- À placer dans ServerScriptService. Trois choses, et rien d'autre :
 --   1. toutes les 20 secondes : l'état de ce serveur        (MemoryStore « MesStatsLive »)
---   2. toutes les 2 minutes : les totaux de la journée UTC  (MemoryStore « MesStatsJours »)
+--   2. chaque minute : les totaux de la journée UTC et sa courbe, par 5 minutes (MemoryStore « MesStatsJours »)
 --   3. par joueur : son premier et son dernier jour de jeu  (DataStore « MesStatsJoueurs », clé u{UserId})
 -- Aucune requête HTTP, aucun pseudo, rien en test Studio.
 
@@ -14,9 +14,10 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 
-if RunService:IsStudio() then
-	return
+if RunService:IsStudio() or _G.MesStats then
+	return -- déjà lancé : une seule copie compte, même si le script est installé deux fois
 end
+_G.MesStats = true
 
 -- À ADAPTER au système de sauvegarde du jeu : renvoie le moment (os.time) de la toute première
 -- visite de ce joueur, ou nil si le jeu ne le connaît pas. Sans ça, les joueurs venus avant
@@ -28,9 +29,11 @@ end
 
 local DAY = 86400
 local TICK = 20 -- secondes entre deux états du serveur
-local FLUSH = 120 -- secondes entre deux envois des totaux
+local FLUSH = 60 -- secondes entre deux envois des totaux
 local LIVE_TTL = 90 -- durée de vie de l'état d'un serveur
 local DAY_TTL = 16 * DAY -- durée de vie des totaux d'une journée
+local SLOT = 300 -- la courbe de la journée avance par pas de 5 minutes…
+local CURVE_TTL = 3 * DAY -- … et reste trois jours
 local RECENT = 30 * 60 -- fenêtre de la « session médiane » en direct
 
 -- Bornes (en secondes) des tranches de durée de session. L'application a la même liste.
@@ -48,6 +51,7 @@ type Session = { start: number, mark: number, day: number, first: boolean, paid:
 
 local sessions: { [Player]: Session } = {}
 local pending: { [number]: Totals } = {} -- totaux pas encore envoyés, par jour
+local curves: { [number]: Totals } = {} -- morceaux de courbe pas encore envoyés, par jour
 local ended: { { t: number, d: number } } = {} -- sessions finies récemment sur ce serveur
 local joins: { number } = {}
 local leaves: { number } = {}
@@ -59,11 +63,13 @@ local function zeros(n: number): { number }
 end
 
 -- n joueurs · nw nouveaux · s sessions finies · sd leur durée totale · pt temps de jeu · b nouveaux partis avant 1 min
--- pay acheteurs · r retours après 1 à 14 jours · r30 après 30 jours · h durées par tranche · hp temps de jeu par heure · hj arrivées par heure
+-- pay acheteurs · r retours après 1 à 14 jours · r30 après 30 jours · h durées par tranche
+-- par heure (UTC) : hp temps de jeu · hj arrivées · hn joueurs vus pour la première fois du jour · hw dont nouveaux · h1 et h7 dont retours après 1 et 7 jours
 local function newTotals(): Totals
 	return {
 		n = 0, nw = 0, s = 0, sd = 0, pt = 0, b = 0, pay = 0, r30 = 0,
 		r = zeros(14), h = zeros(#EDGES + 1), hp = zeros(24), hj = zeros(24),
+		hn = zeros(24), hw = zeros(24), h1 = zeros(24), h7 = zeros(24),
 	}
 end
 
@@ -74,6 +80,21 @@ local function totals(day: number): Totals
 		pending[day] = t
 	end
 	return t
+end
+
+-- par tranche de 5 minutes (UTC) : j arrivées · l départs · p secondes jouées (divisées par 300 : joueurs présents en moyenne)
+local function newCurve(): Totals
+	return { j = zeros(DAY // SLOT), l = zeros(DAY // SLOT), p = zeros(DAY // SLOT) }
+end
+
+local function plot(field: string, now: number, amount: number)
+	local day = now // DAY
+	local c = curves[day]
+	if not c then
+		c = newCurve()
+		curves[day] = c
+	end
+	c[field][(now % DAY) // SLOT + 1] += amount
 end
 
 local function add(into: Totals, from: Totals): Totals
@@ -127,9 +148,12 @@ local function countPlayer(player: Player, session: Session, day: number)
 		return
 	end
 	local t = totals(day)
+	local hour = (math.max(session.start, day * DAY) % DAY) // 3600 + 1
 	t.n += 1
+	t.hn[hour] += 1
 	if firstDay == day then
 		t.nw += 1
+		t.hw[hour] += 1
 		session.first = true
 		if session.stop and session.stop - session.start < 60 then
 			t.b += 1 -- parti avant même la réponse du DataStore
@@ -140,6 +164,11 @@ local function countPlayer(player: Player, session: Session, day: number)
 			t.r[age] += 1
 		elseif age == 30 then
 			t.r30 += 1
+		end
+		if age == 1 then
+			t.h1[hour] += 1
+		elseif age == 7 then
+			t.h7[hour] += 1
 		end
 	end
 end
@@ -178,6 +207,7 @@ local function addPlaytime(session: Session, now: number)
 	local t = totals(now // DAY)
 	t.pt += spent
 	t.hp[(now % DAY) // 3600 + 1] += spent
+	plot("p", now, spent)
 end
 
 local function onJoin(player: Player)
@@ -189,6 +219,7 @@ local function onJoin(player: Player)
 	sessions[player] = session
 	table.insert(joins, now)
 	totals(now // DAY).hj[(now % DAY) // 3600 + 1] += 1
+	plot("j", now, 1)
 	countPlayer(player, session, now // DAY)
 end
 
@@ -216,6 +247,7 @@ local function onLeave(player: Player)
 	if session.first and duration < 60 then
 		t.b += 1
 	end
+	plot("l", now, 1)
 	table.insert(leaves, now)
 	table.insert(ended, { t = now, d = duration })
 end
@@ -229,7 +261,7 @@ local function flush(times: number?)
 		local ok = retry(times or 2, function()
 			days:UpdateAsync(tostring(day), function(old: any)
 				local merged = add(old or newTotals(), t)
-				merged.v = 2
+				merged.v = 3
 				merged.t0 = math.min(merged.t0 or started, started)
 				merged.t1 = math.max(merged.t1 or 0, now)
 				return merged
@@ -237,6 +269,21 @@ local function flush(times: number?)
 		end)
 		if not ok then
 			pending[day] = add(totals(day), t)
+		end
+	end
+	local parts = curves
+	curves = {}
+	for day, c in parts do
+		local ok = retry(times or 2, function()
+			days:UpdateAsync(day .. "c", function(old: any)
+				local merged = add(old or newCurve(), c)
+				merged.t0 = math.min(merged.t0 or started, started)
+				merged.t1 = math.max(merged.t1 or 0, os.time())
+				return merged
+			end, CURVE_TTL)
+		end)
+		if not ok then
+			curves[day] = add(curves[day] or newCurve(), c)
 		end
 	end
 end
@@ -262,9 +309,12 @@ local function publish()
 	local now = os.time()
 	joins, leaves = keepSince(joins, now - 60), keepSince(leaves, now - 60)
 	local recent, finished = {}, {}
+	local shortest: number?, longest: number? = nil, nil
 	for _, e in ended do
 		if e.t >= now - RECENT then
 			table.insert(recent, e)
+			shortest = math.min(shortest or e.d, e.d)
+			longest = math.max(longest or e.d, e.d)
 		end
 	end
 	ended = recent
@@ -281,7 +331,7 @@ local function publish()
 	frames, elapsed = 0, 0
 	pcall(function()
 		live:SetAsync(game.JobId, {
-			v = 2,
+			v = 3,
 			t = now,
 			players = #Players:GetPlayers(),
 			max = Players.MaxPlayers,
@@ -293,6 +343,8 @@ local function publish()
 			place = game.PlaceId,
 			ver = game.PlaceVersion,
 			fin = finished, -- durées des sessions finies depuis 30 min
+			lo = shortest, -- la plus courte et la plus longue
+			hi = longest,
 			cur = current, -- temps déjà passé par les joueurs présents
 		}, LIVE_TTL)
 	end)

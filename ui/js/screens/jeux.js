@@ -1,15 +1,19 @@
 // Tous mes jeux : le total, puis une carte par jeu.
 import { h, num } from '../core/dom.js';
-import { card, tile, seg, source, tag, btn } from '../ui/parts.js';
-import { chart, spark, C } from '../ui/chart.js';
+import { icon } from '../ui/icons.js';
+import { card, tile, seg, tag, btn, toast } from '../ui/parts.js';
+import { spark, C } from '../ui/chart.js';
 import { slot } from '../ui/names.js';
-import { cfg, setCfg, me } from '../core/store.js';
-import { redraw, openGame, go } from '../core/nav.js';
-import { DAY, HOUR, today, int, short, robux, usd } from '../core/format.js';
+import { cfg, setCfg, me, removeGame } from '../core/store.js';
+import { S, redraw, openGame, openWin, go } from '../core/nav.js';
+import { DAY, HOUR, today, dayOf, int, short, robux, usd } from '../core/format.js';
 import { G, pts, has } from '../data/roblox.js';
 import { playersNow, isLive } from '../data/live.js';
 import { kpi, val, curve } from '../data/day.js';
+import { lastRank } from '../data/bench.js';
 import { devex } from './details.js';
+import { KEYS, dots6 } from './resume.js';
+import { compare } from './chemins.js';
 
 export const gameIcon = (x, size) =>
   x && x.icon
@@ -36,6 +40,35 @@ const merge = (lists) => {
   return [...m].sort((a, b) => a[0] - b[0]);
 };
 
+// Retirer un jeu : on demande d'abord, puis on peut encore annuler.
+function sure(p, game) {
+  const stop = (fn) => (e) => {
+    e.stopPropagation();
+    S.form.drop = '';
+    if (fn) fn();
+    redraw();
+  };
+  return h(
+    'div',
+    { class: 'sure', key: 'sure', onclick: stop() },
+    h('b', null, `Retirer « ${game.name} » ?`),
+    h('p', null, 'Seulement de l’appli : le jeu reste sur Roblox.'),
+    h(
+      'div',
+      { class: 'btns' },
+      btn(
+        'Retirer',
+        stop(() => {
+          const undo = removeGame(p, game.universeId, redraw);
+          toast(`${game.name} est retiré`, '', { label: 'Annuler', run: undo });
+          if (!p.games.length) go('add');
+        }),
+        { kind: 'danger small', icon: 'trash', size: 15 },
+      ),
+      btn('Garder', stop(), { kind: 'ghost small' }),
+    ),
+  );
+}
 export function jeux() {
   const p = me(),
     t = today(),
@@ -50,6 +83,7 @@ export function jeux() {
         today: robToday(g),
         dau: kpi(g, 'dau', 1),
         hours: pts(g, 'ccuH').filter((q) => q[0] > Date.now() - 25 * HOUR),
+        marks: Object.keys(KEYS).map((k) => ({ k, r: lastRank(g, k) })),
       };
     });
   const by = {
@@ -97,6 +131,7 @@ export function jeux() {
       { class: 'grid', key: 't' },
       tile({
         name: 'En jeu maintenant',
+        go: () => openWin('all:ccu'),
         icon: 'joueurs',
         color: C.blue,
         help: 'ccu',
@@ -108,6 +143,7 @@ export function jeux() {
       }),
       tile({
         name: 'Robux du jour',
+        go: () => openWin('all:rev'),
         icon: 'ventes',
         color: C.yellow,
         help: 'robjour',
@@ -117,6 +153,7 @@ export function jeux() {
       }),
       tile({
         name: 'Robux sur 7 jours',
+        go: () => openWin('all:rev', { first: 'j7' }),
         icon: 'ventes',
         color: C.yellow,
         help: 'devex',
@@ -127,6 +164,7 @@ export function jeux() {
       }),
       tile({
         name: 'Robux sur 30 jours',
+        go: () => openWin('all:rev', { first: 'j30' }),
         icon: 'ventes',
         color: C.yellow,
         help: 'devex',
@@ -175,10 +213,30 @@ export function jeux() {
             h(
               'span',
               { class: 'on' },
-              h('i', { class: 'dot' + (isLive(x.g) ? '' : ' off') }),
+              h('i', { class: 'dot' + (x.now > 0 ? ' online' : ' off') }),
               num(x.now, (v) => (v == null ? '…' : `${int(v)} en jeu`), true),
             ),
+            h(
+              'span',
+              {
+                class: 'rm',
+                role: 'button',
+                tabindex: '0',
+                title: 'Retirer de l’appli',
+                'aria-label': `Retirer ${x.x.name} de l’appli`,
+                onclick: (e) => {
+                  e.stopPropagation();
+                  S.form.drop = x.x.universeId;
+                  redraw();
+                },
+                onkeydown: (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') e.currentTarget.click();
+                },
+              },
+              icon('close', 17),
+            ),
           ),
+          S.form.drop === x.x.universeId ? sure(p, x.x) : null,
           h(
             'div',
             { class: 'bd' },
@@ -189,7 +247,12 @@ export function jeux() {
               { class: 'f3' },
               h('div', null, h('small', null, 'Joueurs hier'), h('b', null, num(x.dau.v, short))),
               h('div', null, h('small', null, 'Robux du jour'), h('b', null, num(x.today, robux))),
-              h('div', null, h('small', null, 'Chiffres'), source(x.dau.src, true) || h('b', null, '—')),
+              h(
+                'div',
+                null,
+                h('small', null, 'Face aux autres'),
+                x.marks.some((q) => q.r) ? dots6(x.marks) : h('b', { class: 'none' }, x.g.auth || Object.keys(x.g.cards).length ? '—' : '…'),
+              ),
             ),
             x.hours.length > 2 ? spark(x.hours, x.color, 36) : null,
           ),
@@ -203,35 +266,30 @@ export function jeux() {
           card(
             { key: 'ch', icon: 'activity', title: 'Joueurs en jeu, tous mes jeux', sub: '24 dernières heures' },
             hours.length > 2
-              ? chart({
-                  type: 'stack',
-                  x: 'hour',
-                  h: 210,
-                  slots: 25,
-                  dom: [hours[0][0], hours[hours.length - 1][0]],
-                  fmt: int,
-                  axis: short,
-                  series: list.map((x) => ({ id: x.x.universeId, name: x.x.name, color: x.color, p: x.hours })),
-                })
+              ? compare(
+                  'jeuxH',
+                  list.map((x) => ({ id: x.x.universeId, name: x.x.name, color: x.color, p: x.hours })),
+                  hours[0][0],
+                  hours[hours.length - 1][0],
+                  { x: 'hour', step: HOUR, h: 220, fmt: int },
+                )
               : h('div', { class: 'skel tall' }),
           ),
           card(
             { key: 'cr', icon: 'ventes', title: 'Robux par jour, tous mes jeux', sub: '30 derniers jours' },
             days.length
-              ? chart({
-                  type: 'stack',
-                  h: 210,
-                  slots: 30,
-                  dom: [(t - 30) * DAY, (t - 1) * DAY],
-                  fmt: robux,
-                  axis: short,
-                  series: list.map((x) => ({
+              ? compare(
+                  'jeuxR',
+                  list.map((x) => ({
                     id: x.x.universeId,
                     name: x.x.name,
                     color: x.color,
                     p: curve(x.g, 'rev', 30, false).map((q) => [q[0], q[1]]),
                   })),
-                })
+                  (dayOf(days[days.length - 1][0]) - 29) * DAY,
+                  days[days.length - 1][0],
+                  { h: 220, fmt: robux },
+                )
               : h('div', { class: 'skel tall' }),
           ),
         )

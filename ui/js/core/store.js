@@ -3,10 +3,23 @@ import { loadFile, saveFile, deleteFile } from './bridge.js';
 import { motion } from './dom.js';
 
 export const db = { v: 2, active: null, profiles: [] };
-export const CFG = { theme: 'marron', page: 'resume', start: 'jeux', period: 1, range: 30, motion: true, sort: 'live', hidden: {} };
+export const CFG = {
+  theme: 'marron',
+  page: 'resume',
+  start: 'jeux',
+  period: 1,
+  range: 30,
+  curve: 'play',
+  funnel: 7,
+  paths: 'joueurs',
+  off: {},
+  motion: true,
+  sort: 'live',
+  hidden: {},
+};
 export let cfg = { ...CFG };
 
-const PAGES = ['resume', 'direct', 'joueurs', 'retention', 'ventes', 'arrivees', 'avis', 'mesure'];
+const PAGES = ['resume', 'direct', 'joueurs', 'retention', 'funnels', 'ventes', 'arrivees', 'algo', 'avis'];
 const OLD_TABS = { direct: 'direct', activite: 'joueurs', ventes: 'ventes', joueurs: 'retention', acquisition: 'arrivees' }; // onglets de la 1.0.0
 function cleanCfg(c) {
   const o = { ...CFG, ...(c || {}) };
@@ -17,10 +30,13 @@ function cleanCfg(c) {
   delete o.tab;
   delete o.refresh;
   if (o.start === 'home') o.start = 'jeux';
+  if (o.page === 'mesure') o.page = 'funnels'; // nom de l'écran jusqu'à la 1.1.0
   if (!PAGES.includes(o.page)) o.page = 'resume';
   if (![1, 7, 30].includes(o.period)) o.period = 1;
-  if (![7, 30, 60].includes(o.range)) o.range = 30;
+  if (![1, 7, 30, 60].includes(o.range)) o.range = 30;
+  if (![1, 7, 30].includes(o.funnel)) o.funnel = 7;
   if (!o.hidden || typeof o.hidden !== 'object') o.hidden = {};
+  if (!o.off || typeof o.off !== 'object') o.off = {};
   return o;
 }
 export const newId = () => 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
@@ -74,6 +90,23 @@ export function removeProfile(id) {
   for (const g of p.games) dropGameFile(g.universeId);
   useProfile(me() || db.profiles[0] || null);
   saveDb();
+}
+// Retire un jeu du compte. Ses chiffres gardés ne sont effacés qu'un peu plus tard : on peut encore annuler.
+export function removeGame(p, id, then) {
+  const i = p.games.findIndex((x) => x.universeId === id);
+  if (i < 0) return () => {};
+  const [game] = p.games.splice(i, 1),
+    late = setTimeout(() => {
+      if (!p.games.some((x) => x.universeId === id)) dropGameFile(id);
+    }, 12e3);
+  if (p.lastGame === id) p.lastGame = '';
+  saveDb();
+  return () => {
+    clearTimeout(late);
+    if (!p.games.some((x) => x.universeId === id)) p.games.splice(Math.min(i, p.games.length), 0, game);
+    saveDb();
+    if (then) then();
+  };
 }
 // Efface les chiffres gardés d'un jeu, sauf si un autre compte de l'appareil le suit aussi.
 export function dropGameFile(id) {

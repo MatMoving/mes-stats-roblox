@@ -2,7 +2,7 @@
 // Ils se dessinent quand ils arrivent à l'écran, puis glissent d'une valeur à l'autre sans jamais clignoter.
 import { h, s, part, animate, still } from '../core/dom.js';
 import { icon } from './icons.js';
-import { DAY, HOUR, MIN, msDay, dayLong, dayOf, clock, nf } from '../core/format.js';
+import { DAY, HOUR, MIN, msDay, dayLong, dayOf, clock, nf, weekDay, dayNum } from '../core/format.js';
 
 // Palette vérifiée sur la couleur des cartes (contraste et daltonisme). Une couleur désigne toujours la même chose.
 export const C = {
@@ -15,6 +15,25 @@ export const C = {
   violet: '#9887ef',
   red: '#eb6263',
   ghost: 'var(--ghost)',
+};
+// Une forme de point par couleur : on reconnaît une courbe même sans distinguer les couleurs.
+const FORMS = {
+  [C.blue]: 'diamond',
+  [C.orange]: 'down',
+  [C.violet]: 'dot',
+  [C.yellow]: 'square',
+  [C.aqua]: 'up',
+  [C.magenta]: 'square',
+  [C.green]: 'dot',
+  [C.red]: 'diamond',
+};
+const form = (color, x, y, r) => {
+  const k = FORMS[color];
+  if (k === 'diamond') return `M${x},${y - r * 1.3}L${x + r * 1.3},${y}L${x},${y + r * 1.3}L${x - r * 1.3},${y}Z`;
+  if (k === 'square') return `M${x - r},${y - r}H${x + r}V${y + r}H${x - r}Z`;
+  if (k === 'up') return `M${x},${y - r * 1.25}L${x + r * 1.25},${y + r * 0.95}H${x - r * 1.25}Z`;
+  if (k === 'down') return `M${x},${y + r * 1.25}L${x + r * 1.25},${y - r * 0.95}H${x - r * 1.25}Z`;
+  return `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0Z`;
 };
 
 // ---------- Info-bulle ----------
@@ -70,6 +89,11 @@ function ticksOf(max, whole) {
 function xTicks([a, b], kind, w) {
   const out = [],
     room = Math.max(2, Math.floor(w / (kind === 'day' ? 74 : 62)));
+  if (kind === 'week') {
+    const tight = w / (Math.round((b - a) / DAY) + 1) < 58; // sur téléphone : « S 26 »
+    for (let d = dayOf(b); d * DAY >= a - 1; d--) out.push([d * DAY, `${tight ? weekDay(d).charAt(0).toUpperCase() : weekDay(d)} ${dayNum(d)}`]);
+    return out;
+  }
   if (kind === 'day') {
     const n = Math.round((b - a) / DAY) + 1,
       step = Math.max(1, Math.ceil(n / room));
@@ -129,16 +153,23 @@ const at = (p, x) => {
 let uid = 0;
 
 /* Un graphique complet.
-   series : [{ id, name, color, p: [[x, y, provenance?]], area?, ghost? }]
+   series : [{ id, name, color, p: [[x, y, provenance?]], area?, ghost?, guide?, dots? }]
+     guide : ligne de repère qui bouge avec les jours · dots : couleur de chaque point · « cours » : dernier point relié en pointillés
    type : line (par défaut) · bars · stack · mirror (arrivées vers le haut, départs vers le bas)
    x : day · hour · minute        dom : bornes de l'axe horizontal
    fmt : écriture d'une valeur    axis : écriture sur l'axe
-   refs : [{ v, name }] lignes de repère      vs : [id, id de référence, texte] pour l'écart dans l'info-bulle */
+   refs : [{ v, name }] lignes de repère      vs : [id, id de référence, texte] pour l'écart dans l'info-bulle
+   pick : appelé avec l'abscisse d'un point cliqué à la souris       under : légende sous le graphique
+   hub : plusieurs courbes à comparer, comme sur le Creator Hub : valeurs affichées à côté des courbes, légende en dessous
+     sel : abscisse mise en avant · flags : [{ x, text }] moments marqués · hide : { list, set } courbes masquées, à retenir */
+let busyChart = null; // le graphique qui montre ses valeurs : un seul à la fois
 export function chart(o) {
-  return part('chart', 'div', 'chartbox', o, (node, first) => {
+  return part('chart', 'div', o.hub ? 'chartbox hub' : 'chartbox', o, (node, first) => {
     let o = first,
       w = 0,
-      off = new Set(),
+      off = new Set(first.hide ? first.hide.list : []),
+      hot = null,
+      rest = 0,
       table = false,
       seen = still(),
       shown = null,
@@ -152,9 +183,12 @@ export function chart(o) {
       marks = s('g', { 'clip-path': `url(#${id})` }),
       over = s('g'),
       clip = s('rect', { x: 0, y: -20, height: 2000, width: 0 }),
-      sheet = h('div', { class: 'tablewrap' });
+      sheet = h('div', { class: 'tablewrap' }),
+      tags = h('div', { class: 'tags' }),
+      view = h('div', { class: 'cvs' }, svg, tags);
     svg.append(s('defs', null, s('clipPath', { id }, clip)), grid, marks, over);
-    node.append(legend, svg, sheet);
+    if (first.hub || first.under) node.append(view, sheet, legend);
+    else node.append(legend, view, sheet);
     const live = () => o.series.filter((x) => !off.has(x.id));
     const L = () => (o.bare ? 0 : Math.max(26, ...ticksFor(target.y[1]).map((t) => label(t).length * 6.7 + 10)));
     const label = (v) => (o.axis || o.fmt)(Math.abs(v));
@@ -170,7 +204,8 @@ export function chart(o) {
         const t = new Map();
         for (const q of list) for (const p of q.p) t.set(p[0], (t.get(p[0]) || 0) + p[1]);
         top = Math.max(0, ...t.values());
-      } else for (const q of list) for (const p of q.p) if (p[1] > top) top = p[1];
+      } else for (const q of list) if (!q.guide) for (const p of q.p) if (p[1] > top) top = p[1];
+      for (const q of list) if (q.guide) for (const p of q.p) if (p[1] <= top * 2.2 || !top) top = Math.max(top, p[1] * 1.08);
       for (const r of o.refs || []) if (r.v <= top * 2.4 || !top) top = Math.max(top, r.v * 1.06);
       let max = niceMax((top * 1.04) / unit()) * unit();
       if (o.whole) max = Math.max(o.whole === true ? 4 : o.whole, max);
@@ -196,7 +231,7 @@ export function chart(o) {
       shown = g;
       const H = o.h || 210,
         l = L(),
-        r = o.bare ? 0 : 8,
+        r = o.bare ? 0 : o.hub ? 16 : 8,
         t = o.bare ? 3 : 10,
         b = o.bare ? 3 : 24,
         ph = H - t - b,
@@ -232,7 +267,19 @@ export function chart(o) {
               s('line', { x1: l, x2: w - r, y1: Y(q.v), y2: Y(q.v), class: 'ref' }),
               text(w - r - 2, Y(q.v) - 5, `${q.name} · ${o.fmt(q.v)}`, 'end', 'reft'),
             ]),
+          ...(o.flags || [])
+            .filter((q) => q.x >= g.x[0] && q.x <= g.x[1])
+            .flatMap((q) => {
+              const x = X(q.x),
+                left = x > (l + w - r) / 2;
+              return [
+                s('line', { x1: x, x2: x, y1: t - 6, y2: t + ph, class: 'flag' }),
+                text(left ? x - 7 : x + 7, t + 5, q.text, left ? 'end' : 'start', 'reft'),
+              ];
+            }),
         );
+        if (o.sel != null && o.sel >= g.x[0] && o.sel <= g.x[1])
+          grid.prepend(s('line', { x1: X(o.sel), x2: X(o.sel), y1: t - 6, y2: t + ph, class: 'selx' }));
       }
       const list = live(),
         kids = [];
@@ -260,18 +307,53 @@ export function chart(o) {
         }
         clip.setAttribute('width', w);
       } else {
-        for (const q of [...list].sort((a, b) => !!b.ghost - !!a.ghost)) {
+        const rankOf = (q) => (q.guide ? 0 : q.ghost ? 1 : q.id === hot ? 3 : 2),
+          byDay = !o.bare && ((o.x || 'day') === 'day' || o.x === 'week');
+        for (const q of [...list].sort((a, b) => rankOf(a) - rankOf(b))) {
           const p = (g.p.get(q.id) || []).map(([x, v]) => [X(x), Y(v)]);
           if (!p.length) continue;
-          const d = path(p);
-          if (q.area !== false && !q.ghost && list.filter((x) => !x.ghost).length === 1)
-            kids.push(
-              s('path', { d: `${d}L${p[p.length - 1][0]},${Y(0)}L${p[0][0]},${Y(0)}Z`, fill: q.color, opacity: 0.13 * Math.min(1, k * 1.4) }),
-            );
-          kids.push(s('path', { d, class: q.ghost ? 'ln gh' : 'ln', stroke: q.color, 'vector-effect': 'non-scaling-stroke' }));
           const e = p[p.length - 1];
+          if (q.guide) {
+            kids.push(s('path', { d: path(p), class: 'ln gd', stroke: q.color, 'vector-effect': 'non-scaling-stroke' }));
+            if (e[1] > t) kids.push(text(w - r - 2, e[1] - 6, q.tag || q.name, 'end', 'reft'));
+            continue;
+          }
+          const open = !q.ghost && p.length > 1 && (q.p[q.p.length - 1] || [])[2] === 'cours', // journée pas finie
+            solid = open ? p.slice(0, -1) : p,
+            d = path(solid),
+            z = solid[solid.length - 1];
+          if (q.area !== false && !q.ghost && list.filter((x) => !x.ghost && !x.guide).length === 1)
+            kids.push(s('path', { d: `${d}L${z[0]},${Y(0)}L${solid[0][0]},${Y(0)}Z`, fill: q.color, opacity: 0.13 * Math.min(1, k * 1.4) }));
+          kids.push(
+            s('path', {
+              d,
+              class: q.ghost ? 'ln gh' : 'ln' + (o.hub ? ' hb' : '') + (hot && q.id === hot ? ' hot' : ''),
+              stroke: q.color,
+              'vector-effect': 'non-scaling-stroke',
+            }),
+          );
+          if (open)
+            kids.push(s('path', { d: `M${z[0]},${z[1]}L${e[0]},${e[1]}`, class: 'ln op', stroke: q.color, 'vector-effect': 'non-scaling-stroke' }));
+          const room = (w - l - r) / Math.max(1, (g.x[1] - g.x[0]) / ((p.length > 1 ? q.p[1][0] - q.p[0][0] : DAY) || DAY)); // place entre deux points
+          if (o.hub) {
+            const size = q.id === hot ? 4.6 : 3.7,
+              list2 = room > 13 || p.length === 1 ? p : [e];
+            list2.forEach((c) => kids.push(s('path', { d: form(q.color, c[0], c[1], size), fill: q.color, class: 'pt' })));
+            continue;
+          }
+          if (byDay && !q.ghost && !q.dots && room > 15)
+            p.slice(0, -1).forEach((c) => kids.push(s('circle', { cx: c[0], cy: c[1], r: 3.1, fill: q.color, class: 'end' })));
+          if (q.dots) p.forEach((c, i) => kids.push(s('circle', { cx: c[0], cy: c[1], r: 5, fill: q.dots(q.p[i]) || q.color, class: 'end' })));
           if (!q.ghost && !o.bare && k > 0.97)
-            kids.push(s('circle', { cx: e[0], cy: e[1], r: 4, fill: q.color, class: 'end' + (o.live ? ' beat' : '') }));
+            kids.push(
+              s('circle', {
+                cx: e[0],
+                cy: e[1],
+                r: q.dots ? 5 : 4,
+                fill: (q.dots && q.dots(q.p[q.p.length - 1])) || q.color,
+                class: 'end' + (o.live || open ? ' beat' : ''),
+              }),
+            );
           if (p.length === 1) kids.push(s('circle', { cx: e[0], cy: e[1], r: 4, fill: q.color, class: 'end' }));
         }
         clip.setAttribute('width', l + (w - l) * k + 10 * k);
@@ -316,31 +398,122 @@ export function chart(o) {
       const x = xs.reduce((a, b) => (Math.abs(b - hoverX) < Math.abs(a - hoverX) ? b : a)),
         px = box.X(x),
         kids = [s('line', { x1: px, x2: px, y1: box.t, y2: box.t + box.ph, class: 'cross' })];
+      if (o.hub) {
+        const seenAt = list.map((q) => ({ q, p: q.p.find((y) => y[0] === x) })).filter((z) => z.p);
+        for (const { q, p } of seenAt) {
+          const y = box.Y(p[1]);
+          kids.push(
+            s('circle', { cx: px, cy: y, r: 10, fill: q.color, class: 'halo' }),
+            s('path', { d: form(q.color, px, y, 5.2), fill: q.color, class: 'pt' }),
+          );
+        }
+        over.replaceChildren(...kids);
+        pills(x, seenAt, px);
+        readout(x);
+        return x;
+      }
       if (!o.type || o.type === 'line')
         for (const q of list) {
           const p = q.p.find((y) => y[0] === x);
-          if (p) kids.push(s('circle', { cx: px, cy: box.Y(p[1]), r: 4.5, fill: q.ghost ? 'var(--mut)' : q.color, class: 'end' }));
+          if (p && !q.guide)
+            kids.push(
+              s('circle', {
+                cx: px,
+                cy: box.Y(p[1]),
+                r: q.dots ? 6.5 : 4.5,
+                fill: q.ghost ? 'var(--mut)' : (q.dots && q.dots(p)) || q.color,
+                class: 'end',
+              }),
+            );
         }
       over.replaceChildren(...kids);
       return x;
+    }
+    const dayText = (x) =>
+      o.tipX
+        ? o.tipX(x)
+        : (o.x || 'day') === 'day' || o.x === 'week'
+          ? dayLong(dayOf(x))
+          : o.x === 'hour'
+            ? `${new Date(x).getHours()} h – ${(new Date(x).getHours() + 1) % 24} h`
+            : clock(x);
+    // Une étiquette par courbe, à côté de son point ; elles s'écartent pour ne jamais se recouvrir.
+    function pills(x, list, px) {
+      const made = list.map(({ q, p }) => ({
+          y: box.Y(p[1]) - 13,
+          el: h(
+            'div',
+            { class: 'pl' + (q.id === hot ? ' hot' : '') },
+            h('i', { style: `background:${q.color}` }),
+            h('span', null, q.name),
+            h('b', null, o.fmt(p[1])),
+          ),
+        })),
+        when = h('div', { class: 'pl day' }, dayText(x));
+      tags.replaceChildren(...made.map((m) => m.el), when);
+      made.sort((a, b) => a.y - b.y);
+      const step = 28,
+        floor = box.H - 51; // juste au-dessus de l'étiquette du jour
+      made.forEach((m, i) => {
+        if (i) m.y = Math.max(m.y, made[i - 1].y + step);
+      });
+      for (let i = made.length - 1, top = floor; i >= 0; i--) {
+        made[i].y = Math.max(0, Math.min(made[i].y, top));
+        top = made[i].y - step;
+      }
+      const left = px > w * 0.52,
+        put = (n, a, b) => {
+          n.style.transform = `translate(${Math.round(a)}px,${Math.round(b)}px)`;
+        };
+      for (const m of made) {
+        const z = m.el.offsetWidth;
+        put(m.el, left ? Math.max(2, px - z - 15) : Math.min(w - z - 2, px + 15), m.y);
+      }
+      put(when, Math.max(2, Math.min(w - when.offsetWidth - 2, px - when.offsetWidth / 2)), box.H - 23);
+    }
+    // Les chiffres de la légende : ceux du jour touché, sinon du jour mis en avant, sinon du dernier jour.
+    function readout(x) {
+      if (!o.hub) return;
+      const xs = o.series.filter((q) => !q.guide).flatMap((q) => q.p.map((p) => p[0])),
+        d = x != null ? x : o.sel != null && xs.includes(o.sel) ? o.sel : xs.length ? Math.max(...xs) : null;
+      for (const n of legend.querySelectorAll('b[data-q]')) {
+        const q = o.series.find((y) => y.id === n.dataset.q),
+          p = q && q.p.find((y) => y[0] === d),
+          t = p ? o.fmt(p[1]) : '—';
+        if (n.textContent !== t) n.textContent = t;
+      }
+      const lw = legend.querySelector('.lw');
+      if (lw && d != null)
+        lw.textContent = (o.x || 'day') === 'day' || o.x === 'week' ? msDay(d) : o.x === 'hour' ? `${new Date(d).getHours()} h` : clock(d);
+    }
+    function light(q) {
+      if (hot === q) return hoverX != null && hover();
+      hot = q;
+      return shown && k >= 1 ? draw(shown) : null;
     }
     function point(e) {
       const r = svg.getBoundingClientRect();
       if (!box || !shown) return;
       const u = (e.clientX - r.left - box.l) / (r.width - box.l - box.r);
       if (u < -0.06 || u > 1.06) return leave();
+      clearTimeout(rest);
+      if (busyChart && busyChart !== leave) busyChart();
+      busyChart = leave;
       hoverX = shown.x[0] + u * (shown.x[1] - shown.x[0]);
+      if (o.hub) {
+        const x = hover(),
+          near = live()
+            .map((q) => ({ q, p: q.p.find((y) => y[0] === x) }))
+            .filter((z) => z.p)
+            .sort((a, b) => Math.abs(box.Y(a.p[1]) - e.clientY + r.top) - Math.abs(box.Y(b.p[1]) - e.clientY + r.top))[0];
+        light(near ? near.q.id : null);
+        return;
+      }
       const x = hover(),
         rowsAt = live()
           .map((q) => ({ q, p: q.p.find((y) => y[0] === x) }))
           .filter((z) => z.p);
-      const title = o.tipX
-        ? o.tipX(x)
-        : (o.x || 'day') === 'day'
-          ? dayLong(dayOf(x))
-          : o.x === 'hour'
-            ? `${new Date(x).getHours()} h – ${(new Date(x).getHours() + 1) % 24} h`
-            : clock(x);
+      const title = dayText(x);
       let foot = null;
       if (o.vs) {
         const a = rowsAt.find((z) => z.q.id === o.vs[0]),
@@ -351,44 +524,77 @@ export function chart(o) {
         }
       }
       const src = rowsAt.map((z) => z.p[2]).find((z) => z === 'appli' || z === 'cours');
-      if (!foot && src) foot = { text: src === 'cours' ? 'Journée en cours' : 'Calculé par l’appli' };
+      if (!foot && src) foot = { text: src === 'cours' ? 'Journée en cours, calculée en direct' : 'Calculé par l’appli' };
+      if (o.foot) foot = o.foot(x) || foot;
       if (o.type === 'stack' && rowsAt.length > 1) foot = { text: `Total ${o.fmt(rowsAt.reduce((a, z) => a + z.p[1], 0))}` };
       showTip(
         title,
-        rowsAt.map((z) => ({ name: z.q.name, color: z.q.color, ghost: z.q.ghost, v: o.fmt(z.p[1]) })),
+        rowsAt.map((z) => ({ name: z.q.name, color: (z.q.dots && z.q.dots(z.p)) || z.q.color, ghost: z.q.ghost || z.q.guide, v: o.fmt(z.p[1]) })),
         e.clientX,
         e.clientY,
         foot,
       );
     }
-    function leave() {
+    function leave(e) {
+      clearTimeout(rest);
+      if (e && e.type === 'pointerleave' && e.pointerType === 'touch') {
+        rest = setTimeout(leave, 7000); // au doigt, les valeurs restent un moment après le toucher
+        return;
+      }
+      if (busyChart === leave) busyChart = null;
       hoverX = null;
       over.replaceChildren();
+      tags.replaceChildren();
       hideTip();
+      if (o.hub) {
+        readout(null);
+        light(null);
+      }
     }
+    const flip = (q) => {
+      if (off.has(q.id)) off.delete(q.id);
+      else if (off.size < o.series.filter((x) => !x.guide).length - 1) off.add(q.id);
+      if (o.hide) o.hide.set([...off]);
+      head();
+      go(420);
+    };
     function head() {
-      const many = o.series.length > 1;
+      const many = o.series.filter((q) => !q.guide).length > 1;
       svg.setAttribute('aria-label', o.title || o.series.map((q) => q.name).join(', '));
+      legend.className = o.hub || o.under ? 'legend under' : 'legend';
       legend.replaceChildren(
+        ...(o.hub ? [h('small', { class: 'lw' })] : []),
         ...(many
-          ? o.series.map((q) =>
-              h(
-                'button',
-                {
-                  class: 'lg' + (off.has(q.id) ? ' off' : ''),
-                  type: 'button',
-                  'aria-pressed': String(!off.has(q.id)),
-                  onclick: () => {
-                    if (off.has(q.id)) off.delete(q.id);
-                    else if (off.size < o.series.length - 1) off.add(q.id);
-                    head();
-                    go(420);
+          ? o.series
+              .filter((q) => !q.guide)
+              .map((q) =>
+                h(
+                  'button',
+                  {
+                    class: 'lg' + (off.has(q.id) ? ' off' : ''),
+                    type: 'button',
+                    'aria-pressed': String(!off.has(q.id)),
+                    title: o.hub ? (off.has(q.id) ? 'Montrer cette courbe' : 'Masquer cette courbe') : null,
+                    onclick: () => flip(q),
+                    onpointerenter: (e) => {
+                      if (o.hub && e.pointerType === 'mouse' && !off.has(q.id)) light(q.id);
+                    },
+                    onpointerleave: (e) => {
+                      if (o.hub && e.pointerType === 'mouse') light(null);
+                    },
                   },
-                },
-                h('i', { class: q.ghost ? 'gh' : '', style: `background:${q.color}` }),
-                q.name,
-              ),
-            )
+                  o.hub
+                    ? s(
+                        'svg',
+                        { width: 26, height: 12, viewBox: '0 0 26 12', 'aria-hidden': 'true' },
+                        s('line', { x1: 1, x2: 25, y1: 6, y2: 6, stroke: q.color, 'stroke-width': 2.4, 'stroke-linecap': 'round' }),
+                        s('path', { d: form(q.color, 13, 6, 3.6), fill: q.color }),
+                      )
+                    : h('i', { class: q.ghost ? 'gh' : '', style: `background:${q.color}` }),
+                  h('span', null, q.name),
+                  o.hub ? h('b', { 'data-q': q.id }) : null,
+                ),
+              )
           : []),
         ...(o.bare
           ? []
@@ -410,11 +616,13 @@ export function chart(o) {
             ]),
       );
       legend.hidden = !!o.bare;
-      svg.style.display = table ? 'none' : '';
+      readout(null);
+      view.hidden = table;
       sheet.hidden = !table;
       if (table) {
         const xs = [...new Set(o.series.flatMap((q) => q.p.map((p) => p[0])))].sort((a, b) => b - a).slice(0, 400),
-          name = (x) => ((o.x || 'day') === 'day' ? msDay(x) : clock(x));
+          byDay = (o.x || 'day') === 'day' || o.x === 'week',
+          name = (x) => (byDay ? msDay(x) : clock(x));
         sheet.replaceChildren(
           h(
             'table',
@@ -425,7 +633,7 @@ export function chart(o) {
               h(
                 'tr',
                 null,
-                h('th', null, (o.x || 'day') === 'day' ? 'Jour (UTC)' : 'Heure'),
+                h('th', null, byDay ? 'Jour (UTC)' : 'Heure'),
                 o.series.map((q) => h('th', null, q.name)),
               ),
             ),
@@ -453,6 +661,11 @@ export function chart(o) {
     svg.addEventListener('pointerdown', point);
     svg.addEventListener('pointerleave', leave);
     svg.addEventListener('pointercancel', leave);
+    svg.addEventListener('click', (e) => {
+      if (!o.pick || e.pointerType === 'touch') return;
+      const x = hoverX == null ? null : hover();
+      if (x != null) o.pick(x);
+    });
     const ro = new ResizeObserver(() => {
       const n = Math.round(node.clientWidth);
       if (n && n !== w) {
@@ -476,11 +689,14 @@ export function chart(o) {
     return {
       update: (n) => {
         o = n;
+        if (n.hide) off = new Set(n.hide.list);
         head();
         go(520);
       },
       stop: () => {
         stop();
+        clearTimeout(rest);
+        if (busyChart === leave) busyChart = null;
         ro.disconnect();
         io.disconnect();
         if (hoverX != null) hideTip();

@@ -5,8 +5,9 @@ import { openPop, closePop } from '../ui/parts.js';
 import { S, go, home, openGame, openPage } from '../core/nav.js';
 import { cfg, me, gameOf } from '../core/store.js';
 import { APP } from '../core/bridge.js';
-import { DAY, MIN, today, closeHour, left, int, ago } from '../core/format.js';
+import { DAY, today, closeHour, left, int, ago } from '../core/format.js';
 import { G, queue } from '../data/roblox.js';
+import { SETTLE } from '../data/day.js';
 import { playersNow, isLive } from '../data/live.js';
 import { gameIcon } from './jeux.js';
 
@@ -15,10 +16,11 @@ export const PAGES = [
   { id: 'direct', name: 'Maintenant', icon: 'direct' },
   { id: 'joueurs', name: 'Joueurs', icon: 'joueurs' },
   { id: 'retention', name: 'Rétention', icon: 'retention' },
+  { id: 'funnels', name: 'Funnels', icon: 'funnels' },
   { id: 'ventes', name: 'Ventes', icon: 'ventes' },
   { id: 'arrivees', name: 'Arrivées', icon: 'arrivees' },
+  { id: 'algo', name: 'Algorithme', icon: 'algo' },
   { id: 'avis', name: 'Avis', icon: 'avis' },
-  { id: 'mesure', name: 'Sur mesure', icon: 'mesure' },
 ];
 const shown = () => PAGES.filter((p) => !cfg.hidden[p.id]);
 const inGame = () => S.view === 'jeu' || S.view === 'relier';
@@ -29,7 +31,7 @@ function pill(g) {
   return h(
     'small',
     null,
-    h('i', { class: 'dot' + (live ? '' : ' off') }),
+    h('i', { class: 'dot' + (n.v > 0 ? ' online' : ' off') }),
     n.v == null ? 'chargement…' : [num(n.v, (v) => `${int(v)} en jeu`, true), h('span', null, `· ${live ? 'en direct' : ago(n.t)}`)],
   );
 }
@@ -119,7 +121,7 @@ export function dayBox() {
     },
     h('div', null, h('b', null, 'Journée en cours'), h('span', null, `${Math.round(done * 100)} %`)),
     h('div', { class: 'meter' }, h('i', { style: `width:${Math.max(2, done * 100)}%` })),
-    h('small', null, now % DAY < 8 * MIN ? 'Calcul du bilan…' : `Bilan à ${closeHour()}, dans ${left(end - now)}`),
+    h('small', null, now % DAY < SETTLE ? 'Bilan d’hier en cours…' : `Bilan à ${closeHour()}, dans ${left(end - now)}`),
   );
 }
 // Menu : la pastille glisse jusqu'à l'écran ouvert.

@@ -74,14 +74,14 @@ local function startServer()
 	srv.firstVisit = function(p) task.wait(0.5 + rand() * 3); return (firstDay[p.UserId] or clock // DAY) * DAY + 5 end
 	local game = { JobId = srv.id, PlaceId = 1, PlaceVersion = 354, GetService = function(_, name) return services[name] end, BindToClose = function(_, fn) realTable.insert(closing, fn) end }
 	srv.close = function() for _, fn in closing do task.spawn(fn) end end
-	srv.main = coroutine.create(function() SCRIPT(game, task, fakeOs, srv.firstVisit) end)
+	srv.main = coroutine.create(function() SCRIPT(game, task, fakeOs, srv.firstVisit, {}) end)
 	resume(srv.main)
 	return srv
 end
 
 -- La vérité, tenue à part.
 local truth = {}
-local function day(d) truth[d] = truth[d] or { active = {}, new = {}, s = 0, sd = 0, pt = 0, b = 0, pay = {}, dur = {} }; return truth[d] end
+local function day(d) truth[d] = truth[d] or { j5 = realTable.create(288, 0), l5 = realTable.create(288, 0), p5 = realTable.create(288, 0), active = {}, new = {}, seen = {}, s = 0, sd = 0, pt = 0, b = 0, pay = {}, dur = {} }; return truth[d] end
 local online = {}
 
 local servers = { startServer(), startServer(), startServer() }
@@ -96,6 +96,8 @@ local function join(id)
 	local d = at // DAY
 	if not firstDay[id] then firstDay[id] = d; day(d).new[id] = true end
 	day(d).active[id] = true
+	day(d).j5[(at % DAY) // 300 + 1] += 1
+	day(d).seen[id] = day(d).seen[id] or at -- première présence du jour, pour les comptes par heure
 	-- durée : beaucoup de courtes, quelques longues
 	local r = rand()
 	local length = if r < 0.2 then 5 + rand() * 50 elseif r < 0.75 then 60 + rand() * 600 else 600 + rand() * 5400
@@ -109,12 +111,18 @@ local function join(id)
 		local stop = math.floor(clock)
 		local e = day(stop // DAY)
 		e.s += 1; e.sd += stop - at; realTable.insert(e.dur, stop - at)
+		e.l5[(stop % DAY) // 300 + 1] += 1
+		for x = at // 300, stop // 300 do -- temps passé dans chaque tranche de 5 minutes
+			local z = day(x * 300 // DAY).p5
+			z[x % 288 + 1] += math.max(0, math.min(stop, (x + 1) * 300) - math.max(at, x * 300))
+		end
 		if firstDay[id] == d and day(d).new[id] == true and stop - at < 60 then day(stop // DAY).b += 1 end
 		if day(d).new[id] then day(d).new[id] = "vu" end -- seule la première session compte pour le rebond
 		for x = d, stop // DAY do
 			local from, to = math.max(at, x * DAY), math.min(stop, (x + 1) * DAY)
 			day(x).pt += math.max(0, to - from)
 			day(x).active[id] = true
+			if x > d then day(x).seen[id] = x * DAY end
 		end
 	end)
 end
@@ -158,6 +166,12 @@ local flat = {}
 for d, e in truth do
 	local back = {}
 	for n = 1, 4 do local c = 0; for id in e.active do if firstDay[id] == d - n then c += 1 end end; back[n] = c end
-	flat[d] = { n = count(e.active), nw = count(e.new), s = e.s, sd = e.sd, pt = e.pt, b = e.b, pay = count(e.pay), back = back, dur = e.dur }
+	local hn, hw, h1 = realTable.create(24, 0), realTable.create(24, 0), realTable.create(24, 0)
+	for id, at in e.seen do
+		local h = (at % DAY) // 3600 + 1
+		hn[h] += 1
+		if firstDay[id] == d then hw[h] += 1 elseif firstDay[id] == d - 1 then h1[h] += 1 end
+	end
+	flat[d] = { j5 = e.j5, l5 = e.l5, p5 = e.p5, hn = hn, hw = hw, h1 = h1, n = count(e.active), nw = count(e.new), s = e.s, sd = e.sd, pt = e.pt, b = e.b, pay = count(e.pay), back = back, dur = e.dur }
 end
 print(json({ jours = maps.MesStatsJours, direct = maps.MesStatsLive, verite = flat, etapes = guard, echecs = failures, ecritures = writes }))

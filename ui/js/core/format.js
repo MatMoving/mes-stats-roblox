@@ -35,12 +35,16 @@ const D = (o) => {
 };
 const fDay = D({ day: 'numeric', month: 'short', timeZone: 'UTC' }),
   fDayLong = D({ weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }),
-  fDayShort = D({ day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+  fDayShort = D({ day: '2-digit', month: '2-digit', timeZone: 'UTC' }),
+  fWeek = D({ weekday: 'short', timeZone: 'UTC' }),
+  fNum = D({ day: 'numeric', timeZone: 'UTC' });
 const fClock = D({ hour: '2-digit', minute: '2-digit' }),
   fClockS = D({ hour: '2-digit', minute: '2-digit', second: '2-digit' }),
   fFull = D({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const dayName = (d) => fDay(d * DAY),
   dayLong = (d) => fDayLong(d * DAY);
+export const weekDay = (d) => fWeek(d * DAY).replace('.', ''),
+  dayNum = (d) => fNum(d * DAY);
 export const msDay = (ms) => fDay(ms),
   msDayShort = (ms) => fDayShort(ms),
   clock = (ms) => fClock(ms),
@@ -58,6 +62,15 @@ export function ago(ms) {
   if (m < 60) return `il y a ${m} min`;
   if (m < 48 * 60) return `il y a ${Math.floor(m / 60)} h`;
   return `il y a ${Math.floor(m / 1440)} j`;
+}
+// Âge d'un chiffre du direct, à la seconde près.
+export function since(ms) {
+  if (!ms) return '';
+  const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (sec < 3) return 'à l’instant';
+  if (sec < 60) return `il y a ${sec} s`;
+  if (sec < 600) return `il y a ${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')}`;
+  return ago(ms);
 }
 export function left(ms) {
   const m = Math.max(0, Math.ceil(ms / MIN));

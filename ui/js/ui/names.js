@@ -6,6 +6,7 @@ const RULES = {
   source: [
     [/^homerec|recommend/i, 'Accueil (recommandé)', C.blue],
     [/sponsor|^ads?$/i, 'Publicités', C.orange],
+    [/search_?ads?$/i, 'Pubs dans la recherche', C.red],
     [/moment/i, 'Moments', C.violet],
     [/search/i, 'Recherche', C.yellow],
     [/friend|connection/i, 'Amis', C.aqua],

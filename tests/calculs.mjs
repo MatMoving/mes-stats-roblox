@@ -5,7 +5,7 @@ const DAY = 86400e3,
   list = Object.keys(sim.verite)
     .map(Number)
     .sort((a, b) => a - b);
-const now = (list[list.length - 1] + 0.4) * DAY;
+let now = (list[list.length - 1] + 0.4) * DAY;
 globalThis.Date.now = () => now;
 globalThis.window = globalThis;
 globalThis.document = { documentElement: { dataset: {} } };
@@ -44,6 +44,51 @@ for (const d of list.slice(1, -1)) {
     const c = sim.verite[d + k];
     if (c && d + k < list[list.length - 1]) check(`retour J${k} (%)`, d, day.comeback(g, d, k), (c.back[k - 1] / t.nw) * 100, 0.02);
   }
+}
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+// Les comptes par heure : la somme des écarts, heure par heure, face au total.
+for (const d of list.slice(1, -1))
+  for (const f of ['hn', 'hw', 'h1']) {
+    const a = g.days[d][f],
+      b = sim.verite[d][f],
+      off = sum(a.map((v, i) => Math.abs(v - b[i])));
+    check(`par heure (${f})`, d, sum(b) + off, sum(b), 0.03);
+  }
+
+// En direct : on rejoue une journée finie en la coupant à différentes heures, et on compare l'estimation à ce qui s'est vraiment passé.
+{
+  const D = list[list.length - 2],
+    whole = g.days[D],
+    all = g.days,
+    cut = (a, h) => a.map((v, i) => v * Math.max(0, Math.min(1, h - i))),
+    truth = sim.verite;
+  for (const h of [1.5, 3, 6, 12, 18, 23]) {
+    now = D * DAY + h * 3600e3;
+    const part = { ...whole, t1: now / 1000 };
+    for (const f of ['hp', 'hj', 'hn', 'hw', 'h1', 'h7']) part[f] = cut(whole[f], h);
+    part.n = sum(part.hn);
+    part.nw = sum(part.hw);
+    part.pt = sum(part.hp);
+    part.r = [sum(part.h1), ...whole.r.slice(1)];
+    g.days = { ...all, [D]: part };
+    delete g.days[D + 1];
+    const r1 = day.live(g, 'd1'),
+      pl = day.live(g, 'play'),
+      // le hasard des retours seul fait déjà bouger l'estimation : on tolère trois fois cet écart naturel
+      tol = Math.max(0.05, 3 * Math.sqrt((1 - h / 24) / Math.max(5, truth[D].back[0] * (h / 24)))),
+      tolPlay = h < 3 ? 0.4 : h < 18 ? 0.2 : 0.08;
+    check(`J1 en direct à ${h} h`, D, r1.est, (truth[D].back[0] / truth[D - 1].nw) * 100, tol);
+    check(`jeu en direct à ${h} h`, D, pl.est, truth[D].pt / truth[D].n / 60, tolPlay);
+    if (!(r1.v <= r1.est) || r1.src !== 'cours' || r1.early !== day.dawn()) bad++;
+  }
+  // Une heure après minuit, presque personne n'est revenu : le chiffre est montré, sans couleur.
+  now = D * DAY + 0.2 * 3600e3;
+  g.days = { ...all, [D]: { ...whole, n: 3, nw: 2, pt: 300, r: [2, ...whole.r.slice(1)], t1: now / 1000 } };
+  const tot = day.live(g, 'd1');
+  if (!(tot.v > 0) || tot.est != null || !tot.wait) bad++;
+  console.log(`à 0 h 12 : J1 = ${tot.v.toFixed(2)} %, ${tot.back} retours sur ${tot.base}, comparaison en attente : ${tot.wait}`);
+  g.days = all;
+  now = (list[list.length - 1] + 0.4) * DAY;
 }
 const first = list[0];
 console.log(

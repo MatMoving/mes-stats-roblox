@@ -11,7 +11,7 @@ export function simuler(luau = process.env.LUAU || 'luau') {
   if (!script.includes('FIRST')) throw new Error('firstVisit introuvable dans le script');
   const sim = readFileSync(join(here, 'simulation.luau'), 'utf8');
   const file = join(mkdtempSync(join(tmpdir(), 'mes-stats-')), 'sim.luau');
-  writeFileSync(file, `local function SCRIPT(game, task, os, FIRST)\n${script}\nend\n${sim}`);
+  writeFileSync(file, `local function SCRIPT(game, task, os, FIRST, _G)\n${script}\nend\n${sim}`);
   return JSON.parse(execFileSync(luau, [file], { encoding: 'utf8', maxBuffer: 64e6 }).trim().split('\n').pop());
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) {

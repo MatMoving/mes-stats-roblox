@@ -1,6 +1,6 @@
 # Mes Stats
 
-Les statistiques de tes jeux Roblox, sur Windows et Android : le direct, le bilan de chaque journée calculé dès 1 h du matin, et ta place face aux autres jeux (vert au-dessus de 50 %, rouge en dessous).
+Les statistiques de tes jeux Roblox, sur Windows et Android : le direct, la journée calculée au fur et à mesure, les anciens jours, les funnels, et ta place face aux autres jeux, du rouge au vert foncé.
 
 - **Télécharger** : [dernière version](https://github.com/MatMoving/mes-stats-roblox/releases/latest) · [page de téléchargement](https://matmoving.github.io/mes-stats-roblox/)
 - Aucun serveur, aucun compte en ligne : l'application lit tes chiffres directement chez Roblox, avec **ta** clé API.
@@ -16,8 +16,16 @@ Les statistiques de tes jeux Roblox, sur Windows et Android : le direct, le bila
    - système `universe-analytics`, opération `read` (les statistiques) ;
    - système `memory-stores`, lecture des « sorted maps » (le direct et le calcul de la journée) ;
    - pas de restriction d'adresse IP ; copie la clé, Roblox ne la montre qu'une fois.
-3. Ajoute tes jeux en collant leur lien (page du jeu, tableau de bord du Creator Hub, ou lien du groupe).
+3. Choisis tes jeux : l'application trouve toute seule ceux que ta clé peut lire (les tiens, et ceux des groupes où tu as un rôle). Tu peux aussi coller un lien.
 4. Relie ton jeu : l'écran « Relier mon jeu » donne un texte à coller à ton IA. Il installe le script [`roblox/MesStats.server.luau`](roblox/MesStats.server.luau), puis l'écran vérifie chaque maillon.
+
+### À plusieurs sur un même jeu
+
+Le script est le même pour tous les jeux et s'installe **une seule fois par jeu**. Un collègue n'a besoin que de l'application, de sa propre clé API et d'un rôle dans le groupe qui donne accès aux statistiques : il voit le même direct. « Relier mon jeu » → « Inviter un collègue » donne le message à lui envoyer. Si le script est installé deux fois, une seule copie compte.
+
+### Vérifier le script sans aucun joueur
+
+Un serveur déjà ouvert garde l'ancien code : après une publication, rien n'arrive tant qu'un nouveau serveur n'a pas démarré. « Relier mon jeu » → « Tester sans joueur » demande à Roblox de charger la dernière version du jeu à vide, et regarde si le script y est. Ce test est facultatif et demande un droit de plus sur la clé : système `luau-execution-sessions`, opération `write`. Ce droit permet de lancer du code dans le jeu ; ne l'ajoute que si tu veux ce test, et ne partage jamais la clé.
 
 ### Le même compte sur ton téléphone et ton PC
 
@@ -29,14 +37,16 @@ Chez Roblox, une journée va de minuit à minuit UTC : elle se termine à 1 h du
 
 | Moment | Ce que montre l'application | Étiquette |
 |---|---|---|
-| Pendant la journée | Ce que le script a déjà compté | En cours |
-| Quelques minutes après minuit UTC | Le calcul de la journée entière, fait par l'application | Appli |
+| Pendant la journée | Ce que le script a déjà compté, mis à jour en continu, et où la journée finira à ce rythme | En direct |
+| Après minuit UTC | Le calcul de la journée entière, figé | Appli |
 | Le lendemain, souvent vers 18 h en France | Les chiffres publiés par Roblox, qui remplacent le calcul ; l'écart s'affiche | Roblox |
 
-- Le script compte dans la mémoire du jeu (MemoryStore) : joueurs différents, nouveaux, durée de chaque session, retours, acheteurs. Les totaux y restent 16 jours : si l'application est fermée à 1 h, le calcul se fait à la prochaine ouverture.
+- Le script compte dans la mémoire du jeu (MemoryStore) : joueurs différents, nouveaux, durée de chaque session, retours, acheteurs. Les totaux y restent 16 jours et la courbe de la journée 3 jours. Le comptage continue quand l'application est fermée et le PC éteint.
 - **Rétention J1** = nouveaux du jour revenus le lendemain ÷ nouveaux du jour. **Temps de jeu** = temps total ÷ joueurs du jour. **Session médiane** = la durée du milieu.
 - Une moyenne sur plusieurs jours est pesée : un jour à 1 000 joueurs compte dix fois plus qu'un jour à 100.
-- La place parmi les autres jeux vient des repères de Roblox pour ton genre. Quand le chiffre est calculé par l'application, la place est estimée et marquée « environ ».
+- La place parmi les autres jeux vient des repères de Roblox pour ton genre (le milieu et le meilleur dixième, jour par jour). Elle est estimée entre les deux et marquée « environ », sauf quand Roblox donne une place qui va avec ses propres repères. L'étiquette, la couleur, la barre et la phrase viennent du même calcul.
+- **À ce rythme** : la rétention et le temps de jeu montent au fil de la journée. L'application estime où ils finiront d'après l'heure habituelle des retours les jours d'avant.
+- L'écran **Algorithme** suit ce que Roblox dit regarder pour l'accueil ([documentation](https://create.roblox.com/docs/discovery)) ; seuls les joueurs venus de l'accueil y comptent.
 - Dans l'application, chaque chiffre a un bouton « i » qui explique ce qu'il veut dire et comment il est obtenu.
 
 Le script et les calculs sont comparés à une simulation de plusieurs jours sur plusieurs serveurs, avec des pannes : voir [`tests/`](tests).
@@ -44,7 +54,7 @@ Le script et les calculs sont comparés à une simulation de plusieurs jours sur
 ## Ce que l'application fait de tes données
 
 - La clé API, les comptes et les réglages sont dans le dossier privé de l'application, sur l'appareil. Ils ne sont pas chiffrés sur le disque : ne partage pas ce dossier.
-- L'application ne contacte que Roblox (`apis.roblox.com`, `games.roblox.com`, `thumbnails.roblox.com`) et GitHub (`api.github.com`, pour les mises à jour). Cette liste est fixée dans le code Rust ; la clé n'est envoyée qu'à `apis.roblox.com`. Les images des jeux viennent du serveur d'images de Roblox (`rbxcdn.com`).
+- L'application ne contacte que Roblox (`apis`, `games`, `groups`, `users` et `thumbnails.roblox.com`) et GitHub (`api.github.com`, pour les mises à jour). Cette liste est fixée dans le code Rust ; la clé n'est envoyée qu'à `apis.roblox.com`. Les images des jeux viennent du serveur d'images de Roblox (`rbxcdn.com`).
 - Le script du jeu garde, pour chaque joueur, son premier jour, son dernier jour et son dernier jour d'achat, dans le DataStore `MesStatsJoueurs` (clé `u` suivie du numéro du joueur). Aucun pseudo, rien n'est envoyé ailleurs. Pour que Roblox efface ces lignes tout seul quand un joueur demande la suppression de ses données, ajoute un modèle de suppression dans Creator Hub → Data stores manager → RTBF Deletion : data store `MesStatsJoueurs`, clé `u{UserId}`.
 
 ## Limites connues

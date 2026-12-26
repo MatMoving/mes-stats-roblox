@@ -13,11 +13,11 @@ export const HELP = {
   flux: [
     'Arrivées et départs',
     'Combien de joueurs entrent et sortent, par minute.',
-    'Compté par le script sur la dernière minute, tous serveurs confondus. Arrivées moins départs : au-dessus de zéro, le jeu se remplit.',
+    'Compté par le script, tous serveurs confondus, même quand l’application est fermée. Quand la courbe des arrivées passe au-dessus de celle des départs, le jeu se remplit.',
   ],
   medlive: [
     'Session médiane en direct',
-    'La durée du milieu : une session sur deux est plus courte, une sur deux est plus longue.',
+    'La durée du milieu, pas la moyenne : une session sur deux est plus courte, une sur deux est plus longue. En dessous, la plus courte et la plus longue.',
     'Calculée sur les sessions terminées dans les 30 dernières minutes, tous serveurs confondus. Avec moins de 10 sessions, le chiffre saute beaucoup : il est marqué « peu de données ».',
   ],
   medroblox: [
@@ -51,7 +51,7 @@ export const HELP = {
   play: [
     'Temps de jeu moyen',
     'Le temps passé dans ton jeu par joueur, sur toute la journée.',
-    'Temps total joué dans la journée ÷ nombre de joueurs du jour.',
+    'Temps total joué dans la journée ÷ nombre de joueurs du jour. Dans la journée en cours, il monte encore : l’appli estime où il finira d’après les jours d’avant.',
   ],
   len: [
     'Session moyenne',
@@ -66,12 +66,12 @@ export const HELP = {
   d1: [
     'Rétention J1',
     'Sur 100 nouveaux joueurs, combien reviennent le lendemain.',
-    'Nouveaux du jour revenus le lendemain ÷ nouveaux du jour. Il faut donc attendre la fin du lendemain pour l’avoir.',
+    'Nouveaux de la veille déjà revenus aujourd’hui ÷ nouveaux de la veille. Le chiffre grimpe toute la journée : « à ce rythme » estime où il finira, d’après l’heure habituelle des retours. Le lendemain, celui de Roblox prend la place.',
   ],
   d7: [
     'Rétention J7',
     'Sur 100 nouveaux joueurs, combien reviennent une semaine plus tard, le 7e jour.',
-    'Nouveaux du jour revenus 7 jours après ÷ nouveaux du jour.',
+    'Nouveaux d’il y a 7 jours déjà revenus aujourd’hui ÷ nouveaux de ce jour-là. Comme la J1, elle grimpe toute la journée, puis Roblox publie la sienne.',
   ],
   d30: [
     'Rétention J30',
@@ -140,13 +140,73 @@ export const HELP = {
     'Pouces verts ÷ (pouces verts + pouces rouges). Roblox ne donne que le total du moment : l’appli garde un relevé par jour.',
   ],
   bench: [
-    'Le repère des 50 %',
-    'Roblox compare ton jeu aux jeux du même genre. 50 % est le milieu : la moitié des jeux fait mieux, l’autre moitié fait moins bien. Vert : tu es au-dessus. Rouge : tu es en dessous.',
-    'La place exacte vient de Roblox. Quand le chiffre est calculé par l’appli, la place est estimée avec les deux repères connus (50 % et top 10 %), et marquée « environ ».',
+    'Les couleurs et le repère des 50 %',
+    'Roblox compare ton jeu aux jeux du même genre. 50 % est le milieu : la moitié des jeux fait mieux, l’autre moitié moins bien. Rouge : tu en es loin. Orange : en dessous. Jaune : presque. Vert clair : au-dessus. Vert foncé : dans les 10 % meilleurs.',
+    'Les deux repères (50 % et top 10 %) viennent de Roblox, jour par jour. Ta place est calculée entre les deux et marquée « environ », sauf quand Roblox donne la place exacte et qu’elle va avec ses propres repères.',
   ],
   bilan: [
     'Le bilan de la journée',
     'Chez Roblox, une journée se termine à minuit UTC : 1 h du matin en France l’hiver, 2 h l’été.',
-    'À ce moment-là, l’appli calcule tout avec ce que le script a compté. Le lendemain, Roblox publie ses chiffres : ils remplacent le calcul, et l’écart entre les deux s’affiche. Si l’appli est fermée à 1 h, le calcul se fait à la prochaine ouverture : rien n’est perdu.',
+    'Toute la journée, l’appli calcule en direct avec ce que le script compte. À minuit UTC, le chiffre est figé. Le lendemain, Roblox publie ses chiffres : ils remplacent le calcul, et l’écart entre les deux s’affiche. Si l’appli est fermée à 1 h, le calcul se fait à la prochaine ouverture : rien n’est perdu.',
+  ],
+  path: [
+    'Le parcours d’un nouveau joueur',
+    'Ce que deviennent ceux qui lancent ton jeu pour la première fois : combien restent, puis combien reviennent.',
+    'Tout vient de Roblox : nouveaux joueurs de la période, durée de leur première partie (7 derniers jours publiés), puis rétention J1 et J7. Chaque ligne est une part des nouveaux joueurs.',
+  ],
+  funnel: [
+    'Un funnel',
+    'Les étapes que ton jeu envoie à Roblox, dans l’ordre. Entre deux étapes, l’appli montre combien de joueurs s’arrêtent : c’est là qu’il faut travailler.',
+    'Donné par Roblox, avec une ou deux heures de retard. Un joueur compte une fois par étape.',
+  ],
+  event: [
+    'Un événement du jeu',
+    'Un moment que ton jeu signale lui-même à Roblox, par exemple « partie gagnée ».',
+    'Nombre de fois où il s’est produit, donné par Roblox.',
+  ],
+  algo: [
+    'L’accueil de Roblox',
+    'Le nombre de personnes à qui Roblox a montré ton jeu dans les recommandations de l’accueil. S’il monte, c’est que l’algorithme pousse ton jeu.',
+    'Roblox classe les jeux avec ce que font les joueurs venus de l’accueil : cliquent-ils, restent-ils, reviennent-ils ? Ceux qui arrivent par les pubs, la recherche ou les amis ne comptent pas dans ce classement.',
+  ],
+  algo2: [
+    'Les autres signaux',
+    'Roblox les regarde aussi, mais ils pèsent moins : vraies parties, jours joués entre amis, jours d’achat et Robux dépensés.',
+    'Moyenne par joueur venu de l’accueil. Une « vraie partie » est une partie assez longue pour compter ; « entre amis » : rejoints, invités ou en serveur privé.',
+  ],
+  s60: [
+    'Partis avant 1 minute',
+    'Sur 100 joueurs venus de l’accueil, combien quittent leur première partie avant une minute. Ici, plus c’est bas, mieux c’est.',
+    'Donné par Roblox. C’est l’un des quatre signaux qui pèsent le plus.',
+  ],
+  s180: [
+    'Partis entre 1 et 3 minutes',
+    'Sur 100 joueurs venus de l’accueil, combien quittent leur première partie entre une et trois minutes.',
+    'Donné par Roblox, sans repère pour comparer. Plus c’est bas, mieux c’est.',
+  ],
+  sPt1: [
+    'Temps de jeu, 1er jour',
+    'Le temps passé dans ton jeu le premier jour par un joueur venu de l’accueil.',
+    'Donné par Roblox, qui compte 60 minutes au plus par jour et par joueur.',
+  ],
+  sPt7: [
+    'Temps de jeu, jours 2 à 7',
+    'Le temps passé en tout pendant les 6 jours qui suivent la découverte.',
+    'Donné par Roblox. Ceux qui ne reviennent pas comptent zéro.',
+  ],
+  sPt28: [
+    'Temps de jeu, jours 8 à 28',
+    'Le temps passé en tout entre le 8e et le 28e jour.',
+    'Donné par Roblox, disponible 28 jours après les premières arrivées.',
+  ],
+  sPd7: [
+    'Jours joués, jours 2 à 7',
+    'Sur les 6 jours qui suivent la découverte, combien de jours un joueur revient.',
+    'Donné par Roblox. 0,2 veut dire qu’un joueur sur cinq revient un jour.',
+  ],
+  sPd28: [
+    'Jours joués, jours 8 à 28',
+    'Sur ces 21 jours, combien de jours un joueur revient.',
+    'Donné par Roblox, disponible 28 jours après les premières arrivées.',
   ],
 };

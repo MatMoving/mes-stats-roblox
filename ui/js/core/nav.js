@@ -2,8 +2,23 @@
 import { cfg, me, saveDb } from './store.js';
 import { closePop } from '../ui/parts.js';
 import { hideTip } from '../ui/chart.js';
+import { still } from './dom.js';
 
-export const S = { view: 'splash', id: '', page: 'resume', wizard: false, demo: false, form: {}, update: null, splash: [0, ''] };
+// day : jour choisi dans le Résumé (null = le plus récent) · weekEnd : dernier jour de la semaine affichée
+// win : la grande fenêtre ouverte, { k: chiffre, id: jeu, span: période, cut: filtre, day: jour choisi }
+export const S = {
+  win: null,
+  view: 'splash',
+  id: '',
+  page: 'resume',
+  day: null,
+  weekEnd: null,
+  wizard: false,
+  demo: false,
+  form: {},
+  update: null,
+  splash: [0, ''],
+};
 let paint = () => {},
   timer = 0,
   root = null;
@@ -22,10 +37,48 @@ const route = () => ({ view: S.view, id: S.id, page: S.page });
 function show(r) {
   hideTip();
   closePop();
+  S.win = null;
   Object.assign(S, { view: r.view, id: r.id || S.id, page: r.page || S.page });
   scrollTo(0, 0);
   paint(false);
 }
+
+// La grande fenêtre d'un chiffre. Échap, le bouton Retour et un clic à côté la ferment.
+let opener = null,
+  opened = () => {}; // va chercher ce qui manque à la fenêtre
+export const onWin = (fn) => {
+  opened = fn;
+};
+export function openWin(k, o = {}) {
+  hideTip();
+  closePop();
+  opener = document.activeElement;
+  S.win = { id: S.id, span: '', cut: '', day: null, ...o, k };
+  paint(true);
+  const n = document.querySelector('.win');
+  if (n) n.focus({ preventScroll: true });
+  opened();
+}
+export function closeWin() {
+  if (!S.win) return false;
+  hideTip();
+  closePop();
+  S.win = null;
+  const n = document.querySelector('.winveil');
+  if (n && !still()) {
+    // le temps que la fenêtre s'en aille
+    const ghost = n.cloneNode(true);
+    ghost.classList.add('out');
+    document.body.append(ghost);
+    setTimeout(() => ghost.remove(), 200);
+  }
+  paint(true);
+  if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+  return true;
+}
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !e.defaultPrevented) closeWin();
+});
 
 // Ouvre un écran par-dessus l'écran actuel.
 export function go(view, o = {}) {
@@ -55,7 +108,7 @@ export function back() {
 }
 addEventListener('popstate', (e) => {
   if (root) return land();
-  if (closePop()) {
+  if (closePop() || closeWin()) {
     history.pushState({ ...route(), n: depth() + 1 }, '');
     return undefined;
   } // une fenêtre était ouverte : Retour la ferme
@@ -68,6 +121,7 @@ export function openGame(id, page) {
   const p = me();
   if (!p || !p.games.some((g) => g.universeId === id)) return;
   p.lastGame = id;
+  S.day = S.weekEnd = null;
   saveDb();
   go('jeu', { id, page: page || cfg.page, replace: S.view === 'jeu' });
 }

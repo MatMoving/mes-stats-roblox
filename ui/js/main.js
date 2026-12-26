@@ -15,6 +15,7 @@ import {
   votes,
   icons,
   refreshNow,
+  needDay,
   keep,
   forget,
   clearQueue,
@@ -25,22 +26,23 @@ import {
 } from './data/roblox.js';
 import { pollLive, isLive } from './data/live.js';
 import { pollDays, covered, SETTLE } from './data/day.js';
-import { loadCards } from './data/bench.js';
-import { loadEvents } from './data/events.js';
+import { loadCards, loadSignals } from './data/bench.js';
+import { loadEvents, loadFunnels } from './data/events.js';
 import { icon } from './ui/icons.js';
 import { btn, toast } from './ui/parts.js';
 import { prune, alive } from './ui/request.js';
 import { side, top, dock } from './screens/shell.js';
 import { jeux } from './screens/jeux.js';
-import { resume } from './screens/resume.js';
+import { resume, dayShown, pickDay } from './screens/resume.js';
 import { direct } from './screens/direct.js';
-import { joueurs, retention, ventes, arrivees, avis, mesure } from './screens/details.js';
+import { joueurs, retention, funnels, ventes, arrivees, algo, avis, extras } from './screens/details.js';
 import { relier, testLink } from './screens/relier.js';
-import { welcome, key, add, transfer, importer } from './screens/compte.js';
+import { welcome, key, add, transfer, importer, greet } from './screens/compte.js';
 import { reglages, checkUpdate } from './screens/reglages.js';
+import { fenetre, feed } from './screens/fenetre.js';
 
 const $ = (id) => document.getElementById(id);
-const GAME = { resume, direct, joueurs, retention, ventes, arrivees, avis, mesure };
+const GAME = { resume, direct, joueurs, retention, funnels, ventes, arrivees, algo, avis };
 const VIEWS = { jeux, relier, welcome, key, add, transfer, import: importer, reglages };
 const BARE = new Set(['splash', 'nobridge', 'welcome', 'import']);
 
@@ -95,6 +97,23 @@ function notices() {
         h('div', null, h('b', null, 'Pas de connexion'), h('p', null, 'Voici les derniers chiffres gardés sur cet appareil.')),
       ),
     );
+  const p = me(),
+    end = p && p.keyInfo && p.keyInfo.until,
+    rest = end ? Math.ceil((end - Date.now()) / DAY) : 99;
+  if (rest <= 7 && !isDemo() && (S.view === 'jeux' || S.view === 'jeu'))
+    out.push(
+      h(
+        'div',
+        { class: 'banner w slim', key: 'exp' },
+        icon('key', 19),
+        h(
+          'div',
+          null,
+          h('b', null, rest <= 0 ? 'Ta clé API a expiré : l’appli ne reçoit plus rien' : `Ta clé API expire dans ${rest} jour${rest > 1 ? 's' : ''}`),
+        ),
+        btn('Changer', () => go('key'), { kind: 'small' }),
+      ),
+    );
   if (g && g.auth)
     out.push(
       h(
@@ -122,7 +141,7 @@ function notices() {
     );
   if (g && !g.auth) {
     // premier chargement d'un écran : Roblox ne répond qu'à 30 questions par minute
-    const p = progress(g, NEEDS[S.page]);
+    const p = progress(g, NEEDS[S.page] || []);
     if (p.done < p.total)
       out.push(
         h(
@@ -169,6 +188,16 @@ function render(soft) {
     window.__lastError = String((e && e.stack) || e);
   }
   paint($('view'), [bare ? null : notices(), body], soft);
+  let win = null;
+  try {
+    win = S.win ? fenetre() : null;
+  } catch (e) {
+    console.error(e);
+    window.__lastError = String((e && e.stack) || e);
+    S.win = null;
+  }
+  document.body.classList.toggle('locked', !!win);
+  paint($('win'), win, true);
 }
 // Toutes les cartes des écrans d'un jeu, pour pouvoir les cacher depuis les réglages.
 export function blocks() {
@@ -228,26 +257,34 @@ function tick() {
     return;
   }
   every('public', 20e3, () => publicInfo(ids));
+  if (S.win) feed();
   if (S.view === 'jeu' && S.id) {
     const id = S.id,
       g = G(id),
       page = S.page;
     if (!g.ready) return;
     need(id, NEEDS[page] || [], 0);
+    need(id, extras(page), 1);
     need(id, NEEDS.resume, 3);
     for (const k of ['ventes', 'retention', 'joueurs', 'arrivees']) need(id, NEEDS[k], 6);
+    if (page === 'resume' && cfg.period === 1) needDay(id, dayShown(g));
     every('live' + id, page === 'direct' ? 10e3 : 20e3, () => pollLive(id));
-    every('days' + id, page === 'resume' ? 40e3 : 2 * MIN, () => pollDays(id));
+    every('days' + id, page === 'resume' || page === 'direct' ? 15e3 : MIN, () => pollDays(id));
     every('cards' + id, 60e3, () => loadCards(id));
     if (page === 'direct' && !isLive(g)) every('servers' + id, 30e3, () => publicServers(id));
     if (!g.votesAt || page === 'avis') every('votes' + id, HOUR, () => votes(id));
-    if (page === 'mesure') loadEvents(id);
+    if (page === 'funnels') {
+      loadFunnels(id, cfg.funnel);
+      loadEvents(id);
+    }
+    if (page === 'algo') loadSignals(id);
   } else if (S.view === 'jeux') {
     for (const id of ids) {
       if (!G(id).ready) continue;
       need(id, NEEDS.jeux, 4);
       every('live' + id, 60e3, () => pollLive(id));
-      every('days' + id, 10 * MIN, () => pollDays(id));
+      every('days' + id, 5 * MIN, () => pollDays(id));
+      every('cards' + id, 10 * MIN, () => loadCards(id));
     }
   }
 }
@@ -280,7 +317,10 @@ async function bilan(ids) {
     if (list.length)
       toast(`${text} · ${list.length > 1 ? `${list.length} jeux` : list[0].name}`, '', {
         label: 'Voir',
-        run: () => openGame(list[0].universeId, 'resume'),
+        run: () => {
+          openGame(list[0].universeId, 'resume');
+          pickDay(d); // le bilan annoncé, pas la journée qui commence
+        },
       });
   };
   tell(done, `Bilan du ${dayName(d)} calculé`);
@@ -307,6 +347,7 @@ export function enter() {
   Promise.all(p.games.map((g) => open(g.universeId))).then(() => {
     tick();
     redraw();
+    greet(p);
   });
   icons(p.games)
     .then(() => {
@@ -462,6 +503,15 @@ async function boot() {
     })
     .catch(() => {});
 }
+// Sur ordinateur, les flèches ← et → changent de jour dans le Résumé.
+addEventListener('keydown', (e) => {
+  if (S.view !== 'jeu' || S.page !== 'resume' || cfg.period !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).nodeName || '')) return;
+  const n = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+  if (!n) return;
+  pickDay(dayShown(G(S.id)) + n);
+  tick();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') tick();
 });

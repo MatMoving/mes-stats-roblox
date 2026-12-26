@@ -59,6 +59,9 @@ const SAME = {
   nouveau: ['nouveau', 'nouveaux'],
   arrivee: ['arrivee', 'arrivees', 'source', 'sources', 'chemin'],
   ia: ['ia', 'question', 'questions'],
+  funnel: ['funnel', 'funnels', 'entonnoir', 'entonnoirs', 'etape', 'etapes'],
+  algo: ['algo', 'algorithme', 'accueil', 'recommandation', 'recommandations'],
+  semaine: ['semaine', 'courbe'],
 };
 const near = (w) => Object.values(SAME).find((l) => l.includes(w)) || [w];
 const SMALL = new Set([

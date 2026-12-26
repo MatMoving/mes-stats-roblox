@@ -92,8 +92,9 @@ export const PROFILE = () => ({
   id: 'demo',
   name: 'Démo',
   key: 'demonstration',
+  rbx: { id: '1', name: 'StudioDemo', avatar: '' },
   games: GAMES.map((g) => ({ universeId: g.id, placeId: g.place, name: g.name, icon: cloudy(...ART[g.art]), cover: cloudy(...ART[g.art]) })),
-  cfg: { page: 'resume' },
+  cfg: { page: 'resume', period: 1 },
 });
 const SOURCES = [
   ['HomeRecommendation', 0.46, 1.12],
@@ -103,6 +104,15 @@ const SOURCES = [
   ['Friends', 0.06, 1.9],
   ['Others', 0.03, 1],
 ];
+// Trois histoires : l'accueil passe devant les pubs · les pubs restent devant · l'accueil ne montre pas encore le jeu.
+function mixOf(g, d) {
+  const ago = today() - 2 - d,
+    up = 1 / (1 + Math.exp((ago - 4.5) * 0.75)),
+    home = g.art === 0 ? 0.07 + 0.4 * up : g.art === 1 ? 0.1 + 0.08 * up : 0,
+    ads = g.art === 0 ? 0.55 - 0.33 * up : g.art === 1 ? 0.52 - 0.06 * up : 0.83,
+    left = 1 - home - ads;
+  return SOURCES.map(([v, , q], i) => [v, i === 0 ? home : i === 1 ? ads : left * [0, 0, 0.42, 0.27, 0.2, 0.11][i], q]);
+}
 const PLATFORMS = [
   ['Phone', 0.57],
   ['Computer', 0.27],
@@ -131,15 +141,17 @@ const SHAPE = [
 ];
 const SHAPE_SUM = SHAPE.reduce((a, b) => a + b, 0);
 
-// La vérité d'une journée d'un jeu inventé.
+// La vérité d'une journée d'un jeu inventé. Le premier jeu s'est nettement amélioré depuis quelques jours.
 function truth(g, d) {
   const s = g.id + d,
+    up = 1 / (1 + Math.exp((today() - 3.4 - d) * 0.8)),
+    lift = (from, to) => (g.art === 0 ? from + (to - from) * up : 1),
     week = [1.18, 0.9, 0.88, 0.9, 0.95, 1.08, 1.24][(d + 4) % 7],
     dau = Math.round(g.base * Math.exp(g.grow * (d - today())) * week * wob(s + 'a', 0.07)),
     nw = Math.round(dau * (0.62 + rnd(s + 'n') * 0.1));
-  const play = g.play * wob(s + 'p', 0.08),
+  const play = g.play * lift(0.5, 1.05) * wob(s + 'p', 0.08),
     ses = Math.round(dau * (1.18 + rnd(s + 's') * 0.1)),
-    cvr = g.cvr * wob(s + 'c', 0.25),
+    cvr = g.cvr * lift(0.34, 1.1) * wob(s + 'c', 0.25),
     pay = Math.round((dau * cvr) / 100),
     arppu = g.arppu * wob(s + 'r', 0.2);
   return {
@@ -148,13 +160,13 @@ function truth(g, d) {
     play,
     ses,
     len: (play * dau) / ses,
-    d1: g.d1 * wob(s + '1', 0.14),
-    d7: g.d7 * wob(s + '7', 0.25),
+    d1: g.d1 * lift(0.4, 1.32) * wob(s + '1', 0.1),
+    d7: g.d7 * lift(0.45, 1.1) * wob(s + '7', 0.2),
     d30: g.d7 * 0.3 * wob(s + '30', 0.4),
     pay,
     cvr: (pay / dau) * 100,
     rev: Math.round(pay * arppu),
-    ptr: g.ptr * wob(s + 't', 0.12),
+    ptr: g.ptr * lift(0.55, 1.1) * wob(s + 't', 0.12),
     bounce: 24 * wob(s + 'b', 0.1),
   };
 }
@@ -197,10 +209,68 @@ const DAILY = {
   SponsoredAdsClicks: (t) => t.nw * 0.31,
   SponsoredAdsImpressions: (t) => t.nw * 17,
   SessionDurationSecondsP50: (t, g, d) => median(g, g.id + d),
+  RFYDuration0To60: (t) => t.bounce / 130,
+  RFYDuration61To180: (t) => t.bounce / 95,
+  RFYD1Playtime: (t) => t.play * 0.92,
+  RFYD2To7Playtime: (t) => t.play * t.d1 * 0.034,
+  RFYD8To28Playtime: (t) => t.play * t.d7 * 0.07,
+  RFYD2To7PlayDays: (t) => t.d1 * 0.031,
+  RFYD8To28PlayDays: (t) => t.d7 * 0.066,
+  RFYD1QualifiedPlaySessions: () => 1.08,
+  RFYD2To7QualifiedPlaySessions: (t) => t.d1 * 0.034,
+  RFYD8To28QualifiedPlaySessions: (t) => t.d7 * 0.07,
+  RFYD1CoplayDays: (t) => t.d1 * 0.012,
+  RFYD2To7CoplayDays: (t) => t.d1 * 0.004,
+  RFYD8To28CoplayDays: (t) => t.d7 * 0.009,
+  RFYD1RobuxSpend: (t) => (t.rev / t.dau) * 0.6,
+  RFYD2To7RobuxSpend: (t) => (t.rev / t.dau) * 0.31,
+  RFYD8To28RobuxSpend: (t) => (t.rev / t.dau) * 0.12,
+  ServerFrameRateAvg: (t, g, d) => 59.2 + rnd(g.id + 'f' + d) * 0.7,
+  ClientFpsAvg: (t, g, d) => 54 + rnd(g.id + 'c' + d) * 5,
+  ServerCrashCount: (t, g, d) => (rnd(g.id + 'x' + d) > 0.82 ? 1 : 0),
   PeakConcurrentPlayers: (t, g, d) => Math.max(...SHAPE.map((_, h) => ccuAt(g, d * DAY + h * HOUR + 30 * MIN))),
 };
-const LAG = { ForwardD1Retention: 1, ForwardD7Retention: 7, ForwardD30Retention: 30, DailyCohortRetention: 1 };
+const LAG = {
+  ForwardD1Retention: 1,
+  ForwardD7Retention: 7,
+  ForwardD30Retention: 30,
+  DailyCohortRetention: 1,
+  RFYD8To28PlayDays: 9,
+  RFYD8To28Playtime: 9,
+};
 const share = (list, k, seed) => list.map(([v, part]) => [v, part * wob(seed + v, 0.12) * k]);
+// Les découpages des grandes fenêtres : valeur, part du total, et qualité (pour les moyennes et les taux).
+const SPLIT = {
+  Platform: PLATFORMS.map(([v, p], i) => [v, p, [0.9, 1.25, 0.95, 1.1][i]]),
+  PlaceVersion: [
+    ['214', 0.82, 1.04],
+    ['213', 0.18, 0.92],
+  ],
+  Country: COUNTRIES.map(([v, p], i) => [v, p, 1.25 - i * 0.07]),
+  IsNewUser: [
+    ['New', 0.66, 0.78],
+    ['Returning', 0.34, 1.5],
+  ],
+  AgeGroupV2: [
+    ['Under13', 0.34, 0.86],
+    ['13To17', 0.38, 1.02],
+    ['18To24', 0.2, 1.2],
+    ['Over25', 0.08, 1.3],
+  ],
+  Gender: [
+    ['Male', 0.52, 1.05],
+    ['Female', 0.4, 0.96],
+    ['Unknown', 0.08, 0.8],
+  ],
+  ProductType: [
+    ['GamePass', 0.58, 1],
+    ['DevProduct', 0.36, 1],
+    ['PrivateServer', 0.06, 1],
+  ],
+  ProductKey: PRODUCTS.map(([n, , , p], i) => [String(3300000 + i), p, 1, n]),
+  FirstPlayAcquisitionSource: SOURCES.map(([v, p, q]) => [v, p, q]),
+};
+const RATES = /^Average|^Forward|CVR$|P50$|FrameRate|FpsAvg|PlayThrough|Stickiness/;
 function metrics(g, b) {
   const from = Date.parse(b.startTime),
     to = Date.parse(b.endTime),
@@ -231,14 +301,38 @@ function metrics(g, b) {
     );
     return values;
   }
+  const wanted = (dim) => ((b.filter || []).find((x) => x.dimension === dim) || { values: [] }).values[0];
   if (m === 'FunnelUserTotalCount') {
+    const f = FUNNELS.find((x) => x.value === wanted('FunnelName')) || FUNNELS[0];
     let all = 0;
-    for (let d = Math.floor(from / DAY); d * DAY < to; d++) all += truth(g, d).nw;
-    FUNNEL.steps.forEach(([name, part], i) => push(String(i + 1), [[from, Math.round(all * part)]], name));
+    for (let d = Math.floor(from / DAY); d * DAY < to; d++) all += truth(g, d).nw * f.of;
+    f.steps.forEach(([name, part], i) => push(String(i + 1), [[from, Math.round(all * part)]], name));
     return values;
   }
-  if (b.granularity === 'OneMinute' || b.granularity === 'OneHour') {
-    const step = b.granularity === 'OneMinute' ? MIN : HOUR,
+  if (m === 'FunnelCohortCompletionRate') {
+    const f = FUNNELS.find((x) => x.value === wanted('FunnelName')) || FUNNELS[0],
+      n = f.steps.length;
+    push(
+      String(n),
+      eachDay((t, d) => f.steps[n - 1][1] * wob(g.id + f.value + d, 0.16)),
+      f.steps[n - 1][0],
+    );
+    return values;
+  }
+  if (!by && wanted('AcquisitionSource') === 'HomeRecommendation') {
+    push(
+      null,
+      eachDay((t, d) => {
+        const plays = t.nw * mixOf(g, d)[0][1] * wob(g.id + 'h' + d, 0.12);
+        return Math.round(m === 'UniqueUsersWithImpressions' ? plays / (t.ptr / 100) : plays);
+      }),
+    );
+    return values;
+  }
+  const cut = SPLIT[by],
+    part = ([v, p, q], t) => (RATES.test(m) ? q : p) * wob(`${g.id}${v}${Math.floor(t / DAY)}`, 0.12) * (0.94 + rnd(g.id + v + t) * 0.12);
+  if (['OneMinute', 'HalfHour', 'OneHour'].includes(b.granularity)) {
+    const step = b.granularity === 'OneMinute' ? MIN : b.granularity === 'HalfHour' ? 30 * MIN : HOUR,
       end = Math.min(to, now - (step === MIN ? 2 * MIN : 0)),
       f = {
         PeakConcurrentPlayers: (t) => Math.round(ccuAt(g, t + step / 2)),
@@ -255,16 +349,14 @@ function metrics(g, b) {
       for (let t = Math.ceil(from / step) * step; t < end; t += step) out.push([t, f(t) * k]);
       return out;
     };
-    if (by === 'PlaceVersion') {
-      push(
-        '214',
-        line(0.82).map(([t, v]) => [t, Math.round(v)]),
-      );
-      push(
-        '213',
-        line(0.18).map(([t, v]) => [t, Math.round(v)]),
-      );
-    } else push(null, line(1));
+    if (cut)
+      for (const c of cut)
+        push(
+          c[0],
+          line(1).map(([t, v]) => [t, RATES.test(m) ? v * part(c, t) : Math.round(v * part(c, t))]),
+          c[3],
+        );
+    else push(null, line(1));
     return values;
   }
   if (b.granularity === 'OneDay') {
@@ -276,7 +368,7 @@ function metrics(g, b) {
         );
       return values;
     }
-    const f = DAILY[m];
+    const f = m === 'DailyActiveUsers' && wanted('IsNewUser') === 'New' ? (t) => t.nw : m === 'ItemMonetizationRevenue' ? (t) => t.rev : DAILY[m];
     if (!f) return [];
     if (!by) {
       push(
@@ -285,7 +377,7 @@ function metrics(g, b) {
       );
       return values;
     }
-    if (by === 'IsNewUser') {
+    if (by === 'IsNewUser' && m === 'DailyActiveUsers') {
       push(
         'New',
         eachDay((t) => t.nw),
@@ -297,19 +389,12 @@ function metrics(g, b) {
       return values;
     }
     if (by === 'AcquisitionSource') {
-      for (const [v, part, q] of SOURCES)
+      SOURCES.forEach(([v, , q], i) =>
         push(
           v,
-          eachDay((t, d) => (m === 'ForwardD1Retention' ? (t.d1 * q) / 100 : f(t, g, d) * part * wob(g.id + v + d, 0.15))),
-        );
-      return values;
-    }
-    if (by === 'Platform') {
-      for (const [v, part] of share(PLATFORMS, 1, g.id))
-        push(
-          v,
-          eachDay((t, d) => f(t, g, d) * part),
-        );
+          eachDay((t, d) => (RATES.test(m) ? f(t, g, d) * q : Math.round(f(t, g, d) * mixOf(g, d)[i][1] * wob(g.id + v + d, 0.13)))),
+        ),
+      );
       return values;
     }
     if (by === 'RevenueSource') {
@@ -342,7 +427,13 @@ function metrics(g, b) {
       );
       return values;
     }
-    return [];
+    for (const c of cut || [])
+      push(
+        c[0],
+        eachDay((t, d) => f(t, g, d) * part(c, d * DAY)),
+        c[3],
+      );
+    return values;
   }
   const days = Math.round((to - from) / DAY),
     sum = (fn) => {
@@ -365,16 +456,31 @@ function metrics(g, b) {
 }
 // Événements et étapes que le jeu enverrait lui-même.
 const EVENTS = { 'Partie gagnée': 1.9, 'Boutique ouverte': 0.74, 'Niveau atteint': 0.52, 'Achat refusé': 0.03 };
-const FUNNEL = {
-  name: 'Première partie',
-  steps: [
-    ['Arrivée', 1],
-    ['Tutoriel commencé', 0.88],
-    ['Tutoriel fini', 0.63],
-    ['Première partie finie', 0.49],
-    ['Première récompense', 0.41],
-  ],
-};
+// Comme dans un vrai jeu : le funnel de la première partie porte un nom technique, les autres un nom choisi.
+const FUNNELS = [
+  {
+    value: 'FUNNEL_TYPE_ONBOARDING',
+    of: 1,
+    steps: [
+      ['Arrivée', 1],
+      ['Lobby chargé', 0.98],
+      ['Partie cherchée', 0.86],
+      ['Première partie commencée', 0.79],
+      ['Première partie finie', 0.47],
+      ['Deuxième partie commencée', 0.31],
+    ],
+  },
+  {
+    value: 'Boutique',
+    of: 0.4,
+    steps: [
+      ['Boutique ouverte', 1],
+      ['Article regardé', 0.52],
+      ['Achat proposé', 0.17],
+      ['Achat fait', 0.041],
+    ],
+  },
+];
 const BENCH = {
   play: [7.4, 21],
   d1: [0.0602, 0.1175],
@@ -384,21 +490,60 @@ const BENCH = {
   ptr: [0.0149, 0.0381],
   len: [5.6, 13.8],
 };
+// Repères jour par jour : [milieu, meilleur dixième]. Pour les départs rapides, le plus bas est le meilleur.
+const SIGNAL_MARKS = {
+  RFYDuration0To60: [0.21, 0.09],
+  RFYD1Playtime: [12.4, 26],
+  RFYD2To7Playtime: [2.1, 3.6],
+  RFYD8To28Playtime: [2.9, 9.2],
+  RFYD2To7PlayDays: [0.24, 0.36],
+  RFYD8To28PlayDays: [0.31, 0.8],
+  RFYD1QualifiedPlaySessions: [0.98, 1.3],
+  RFYD2To7QualifiedPlaySessions: [0.26, 0.7],
+  RFYD8To28QualifiedPlaySessions: [0.12, 0.5],
+  RFYD1CoplayDays: [0.09, 0.24],
+  RFYD2To7CoplayDays: [0.09, 0.21],
+  RFYD8To28CoplayDays: [0, 0.05],
+  RFYD1RobuxSpend: [0.42, 2.1],
+  RFYD2To7RobuxSpend: [0.05, 0.9],
+  RFYD8To28RobuxSpend: [0, 0.4],
+};
+const CARD = {
+  AveragePlayTimeMinutesPerDAU: 'play',
+  ForwardD1Retention: 'd1',
+  ForwardD7Retention: 'd7',
+  PayingUsersCVR: 'cvr',
+  AverageRevenuePerPayingUser: 'arppu',
+  RFYPlayThroughRate: 'ptr',
+  AverageSessionLengthMinutes: 'len',
+};
+function benchmarks(g, b) {
+  const pair = BENCH[CARD[b.metric]] || SIGNAL_MARKS[b.metric],
+    low = b.metric === 'RFYDuration0To60',
+    from = Math.floor(Date.parse(b.startTime) / DAY),
+    to = Math.min(officialUntil() - (LAG[b.metric] || 0), Math.floor(Date.parse(b.endTime) / DAY));
+  const line = (pc, base, seed) => ({
+    breakdownValue: [{ dimension: 'Percentile', value: pc }],
+    dataPoints: Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => ({
+      time: new Date((to - i) * DAY).toISOString(),
+      value: base * wob(g.genre + seed + (to - i), 0.04),
+      metadata: { benchmarkType: 'BENCHMARK_TYPE_GENRE', genre: g.genre },
+    })),
+  });
+  return {
+    result: { values: pair ? [line('50', pair[0], 'm'), line(low ? '10' : '90', pair[1], 't')] : [] },
+    availableTypes: pair ? ['BENCHMARK_TYPE_GENRE'] : [],
+    objective: low ? 'BENCHMARK_OBJECTIVE_MINIMIZE' : 'BENCHMARK_OBJECTIVE_MAXIMIZE',
+  };
+}
 function card(g, metric) {
-  const k = {
-    AveragePlayTimeMinutesPerDAU: 'play',
-    ForwardD1Retention: 'd1',
-    ForwardD7Retention: 'd7',
-    PayingUsersCVR: 'cvr',
-    AverageRevenuePerPayingUser: 'arppu',
-    RFYPlayThroughRate: 'ptr',
-    AverageSessionLengthMinutes: 'len',
-  }[
-    metric
-      .replace(/^L7Average/, '')
-      .replace(/^PlayTime/, 'AveragePlayTime')
-      .replace(/^RevenuePer/, 'AverageRevenuePer')
-  ];
+  const k =
+    CARD[
+      metric
+        .replace(/^L7Average/, '')
+        .replace(/^PlayTime/, 'AveragePlayTime')
+        .replace(/^RevenuePer/, 'AverageRevenuePer')
+    ];
   if (!k) return { percentileMap: {}, availableBenchmarks: [], recommendedType: 'BENCHMARK_TYPE_INVALID', currentValue: 0 };
   const daily = metric.startsWith('L7') ? 'moyenne' : 'jour',
     name = {
@@ -442,7 +587,7 @@ function servers(g) {
     return {
       id: `demo-${g.id}-${i}`,
       value: {
-        v: 2,
+        v: 3,
         t,
         players,
         max: g.max,
@@ -454,6 +599,8 @@ function servers(g) {
         place: +g.place,
         ver: i % 5 === 4 ? 213 : 214,
         fin: Array.from({ length: 14 }, (_, j) => dur(j, 'f')),
+        lo: 4 + i * 3,
+        hi: 2400 + i * 1310,
         cur: Array.from({ length: players }, (_, j) => dur(j, 'c')),
       },
     };
@@ -476,30 +623,60 @@ function counters(g, d) {
     if (k < 0) k = EDGES.length;
     h[k]++;
   }
-  const spread = (total) => SHAPE.map((s, i) => Math.round((total * s * gone(i)) / SHAPE_SUM)),
-    nw = near(t.nw, 'n'),
-    pt = Math.round(t.dau * t.play * 60);
-  const back = Array.from({ length: 14 }, (_, k) => {
-    const c = truth(g, d - k - 1);
-    return Math.round((c.nw * c.d1 * Math.pow(k + 1, -0.86) * wob(`${g.id}${d - k - 1}/${k + 1}`, 0.16) * part) / 100);
-  });
-  back[6] = Math.round((truth(g, d - 7).nw * truth(g, d - 7).d7 * part) / 100);
+  const by = (w, total) => {
+      const all = w.reduce((a, x) => a + x, 0);
+      return w.map((x, i) => Math.round((total * x * gone(i)) / all));
+    },
+    early = SHAPE.map((x, i) => x * (1.3 - i * 0.025)), // la première venue du jour arrive plus tôt que les suivantes
+    all = (list) => list.reduce((a, x) => a + x, 0),
+    full = (v, k) => v * wob(g.id + d + k, 0.012),
+    hp = by(SHAPE, t.dau * t.play * 60),
+    hn = by(early, full(t.dau, 'd')),
+    hw = by(early, full(t.nw, 'n')),
+    after = (k, rate) => (truth(g, d - k).nw * rate) / 100;
+  const h1 = by(early, after(1, truth(g, d - 1).d1)),
+    h7 = by(early, after(7, truth(g, d - 7).d7)),
+    back = Array.from({ length: 14 }, (_, k) =>
+      Math.round(after(k + 1, truth(g, d - k - 1).d1 * Math.pow(k + 1, -0.86)) * wob(`${g.id}${d - k - 1}/${k + 1}`, 0.16) * part),
+    );
+  back[0] = all(h1);
+  back[6] = all(h7);
   return {
-    v: 2,
+    v: 3,
     t0: ((today() - 9) * DAY) / 1000 + 50000,
-    t1: Math.min(Date.now(), (d + 1) * DAY) / 1000,
-    n: near(t.dau, 'd'),
-    nw,
+    t1: d === today() ? Math.floor(Date.now() / MIN) * 60 : ((d + 1) * DAY) / 1000, // un envoi par minute
+    n: all(hn),
+    nw: all(hw),
     s: n,
     sd: Math.round(n * t.len * 60),
-    pt: spread(pt).reduce((a, b) => a + b, 0),
-    b: Math.round((nw * t.bounce) / 100),
+    pt: all(hp),
+    b: Math.round((all(hw) * t.bounce) / 100),
     pay: near(t.pay, 'p'),
-    r30: Math.round((truth(g, d - 30).nw * truth(g, d - 30).d30 * part) / 100),
+    r30: Math.round(after(30, truth(g, d - 30).d30) * part),
     r: back,
     h,
-    hp: spread(pt),
-    hj: spread(t.ses),
+    hp,
+    hj: by(SHAPE, t.ses),
+    hn,
+    hw,
+    h1,
+    h7,
+  };
+}
+
+// La courbe de la journée tenue par le script : arrivées, départs et temps joué, par tranches de 5 minutes.
+function dayCurve(g, d) {
+  const at = (i) => d * DAY + i * 5 * MIN,
+    now = Math.min(Date.now(), (d + 1) * DAY),
+    line = (fn) => Array.from({ length: 288 }, (_, i) => (at(i) < now ? Math.round(fn(i)) : 0)),
+    here = (i) => ccuAt(g, at(i)),
+    moves = (i, s) => Math.max(0.4, (here(i) / (g.play * 0.8)) * 5 * (0.8 + rnd(`${g.id}${d}${s}${i}`) * 0.4));
+  return {
+    t0: ((today() - 1) * DAY) / 1000,
+    t1: Math.floor(now / MIN) * 60,
+    j: line((i) => moves(i, 'j') + Math.max(0, here(i + 1) - here(i))),
+    l: line((i) => moves(i, 'l') + Math.max(0, here(i) - here(i + 1))),
+    p: line((i) => here(i) * 300),
   };
 }
 
@@ -525,18 +702,52 @@ export function demoNet(method, url, body) {
     wanted = (u.searchParams.get('universeIds') || '').split(',');
   if (path.endsWith('/metrics')) return ok({ path: 'x', done: true, response: { values: g ? metrics(g, body) : [] } });
   if (path.endsWith('/dimension-values')) {
-    const names = body.dimensions[0] === 'FunnelName' ? [FUNNEL.name] : Object.keys(EVENTS);
+    const names = body.dimensions[0] === 'FunnelName' ? FUNNELS.map((x) => x.value) : Object.keys(EVENTS);
     return ok({ path: 'x', done: true, response: { values: [{ dimension: body.dimensions[0], values: names.map((value) => ({ value })) }] } });
   }
-  if (path.includes('benchmark-scorecard')) return ok(card(g, u.searchParams.get('metric')));
+  if (path.includes('benchmark-scorecard')) return g ? ok(card(g, u.searchParams.get('metric'))) : { status: 403, ok: false, json: {} };
+  if (path.endsWith('/benchmarks')) return ok(benchmarks(g, body));
+  const task = `universes/${id}/places/1/versions/214/luau-execution-sessions/a/tasks/b`;
+  if (path.endsWith('/luau-execution-session-tasks')) return ok({ path: task, state: 'PROCESSING' });
+  if (path.endsWith(task))
+    return ok({
+      path: task,
+      state: 'COMPLETE',
+      output: {
+        results: [{ version: 214, found: [{ place: 'ServerScriptService', class: 'Script', path: 'ServerScriptService.MesStats', on: true }] }],
+      },
+    });
+  if (path.endsWith('/introspect'))
+    return ok({
+      name: 'Mes Stats',
+      authorizedUserId: 1,
+      scopes: [{ name: 'universe-analytics', operations: ['read'] }],
+      enabled: true,
+      expired: false,
+      expirationTimeUtc: new Date(Date.now() + 40 * DAY).toISOString(),
+    });
+  if (u.hostname === 'users.roblox.com') return ok({ id: 1, name: 'StudioDemo', displayName: 'Studio Démo' });
+  if (u.hostname === 'groups.roblox.com')
+    return ok({
+      data: [
+        { group: { id: 77, name: 'Studio Démo' }, role: { rank: 255, name: 'Owner' } },
+        { group: { id: 78, name: 'Fans de volcans' }, role: { rank: 1, name: 'Member' } },
+      ],
+    });
+  if (/^\/v2\/users\/\d+\/games/.test(path)) return ok({ data: [{ id: +GAMES[2].id, name: GAMES[2].name }] });
   if (path.includes('/MesStatsLive/')) return ok({ items: servers(g) });
   if (path.includes('/MesStatsJours/'))
-    return ok({ items: Array.from({ length: 10 }, (_, i) => ({ id: String(today() - i), value: counters(g, today() - i) })) });
+    return ok({
+      items: [
+        ...Array.from({ length: 10 }, (_, i) => ({ id: String(today() - i), value: counters(g, today() - i) })),
+        ...[0, 1].map((i) => ({ id: `${today() - i}c`, value: dayCurve(g, today() - i) })),
+      ],
+    });
   if (path.startsWith('/universes/v1/places/')) {
     const x = GAMES.find((y) => path.includes(y.place));
     return x ? ok({ universeId: +x.id }) : { status: 404, ok: false, json: {} };
   }
-  if (path.includes('/gamesV2')) return ok({ data: GAMES.map((x) => ({ id: +x.id, name: x.name })) });
+  if (path.includes('/gamesV2')) return ok({ data: GAMES.slice(0, path.includes('/77/') ? 2 : 3).map((x) => ({ id: +x.id, name: x.name })) });
   if (path === '/v1/games/votes')
     return ok({
       data: GAMES.filter((x) => wanted.includes(x.id)).map((x) => ({

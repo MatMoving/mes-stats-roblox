@@ -7,6 +7,7 @@ import { db, cfg, setCfg, me, saveDb, removeProfile, useProfile } from '../core/
 import { ago } from '../core/format.js';
 import { G, CAT, queue, has, last } from '../data/roblox.js';
 import { PAGES } from './shell.js';
+import { whoCard, keyLife } from './compte.js';
 import { request, pageShown, blockShown } from '../ui/request.js';
 import { enter, stopDemo, blocks } from '../main.js';
 
@@ -244,10 +245,11 @@ export function reglages() {
             },
           }),
         ),
+        whoCard(p),
         row(
           'Clé API',
           btn(p.key ? 'Changer' : 'Ajouter', () => go('key'), { kind: 'ghost small' }),
-          p.key ? `se termine par ${p.key.slice(-4)}` : 'aucune',
+          p.key ? [`se termine par ${p.key.slice(-4)}`, keyLife(p)].filter(Boolean).join(' · ') : 'aucune',
         ),
         row(
           'Jeux suivis',
@@ -348,6 +350,19 @@ export function reglages() {
           'public sur GitHub',
         ),
       ),
+    ),
+    card(
+      { key: 'ou', icon: 'server', title: 'Où sont tes données ?', sub: 'Rien n’est hébergé chez toi : ton PC peut rester éteint' },
+      h(
+        'ol',
+        { class: 'path3' },
+        [
+          ['Dans ton jeu', 'Le script compte les joueurs et les parties, même quand cette appli est fermée.'],
+          ['Chez Roblox', 'Les comptes sont rangés dans la mémoire que Roblox donne à chaque jeu. Ils y restent 16 jours.'],
+          ['Dans l’appli', 'Sur PC ou téléphone, elle va les lire avec ta clé, et y ajoute les chiffres officiels de Roblox.'],
+        ].map(([t, d], i) => h('li', null, h('i', null, String(i + 1)), h('div', null, h('b', null, t), h('p', null, d)))),
+      ),
+      h('p', { class: 'note' }, 'Une mise à jour de l’appli ne touche à rien : ton compte, ta clé et les chiffres gardés restent en place.'),
     ),
     isDemo()
       ? null

@@ -1,9 +1,10 @@
 // Morceaux d'interface partagés par tous les écrans.
-import { h, part, num, still } from '../core/dom.js';
+import { h, part, num, still, ticking } from '../core/dom.js';
 import { icon } from './icons.js';
 import { HELP } from './help.js';
-import { nf } from '../core/format.js';
+import { nf, since, int } from '../core/format.js';
 import { copy } from '../core/bridge.js';
+import { spot } from '../data/bench.js';
 
 const cx = (...a) => a.filter(Boolean).join(' ');
 export const wide = () => innerWidth >= 900;
@@ -47,7 +48,7 @@ export function openPop(anchor, content, cls) {
   pop = { root, anchor, back: anchor };
 }
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closePop();
+  if (e.key === 'Escape' && closePop()) e.preventDefault(); // une seule chose se ferme à la fois
 });
 addEventListener('resize', () => closePop());
 
@@ -107,11 +108,17 @@ export const help = (key) =>
         icon('info', 15),
       )
     : null;
-const SRC = { roblox: ['official', 'Officiel Roblox'], appli: ['gauge', 'Calculé par l’appli'], cours: ['clock', 'En cours'] };
-export const source = (src, short) =>
-  SRC[src]
-    ? h('span', { class: 'src ' + src }, icon(SRC[src][0], 13), short ? { roblox: 'Roblox', appli: 'Appli', cours: 'En cours' }[src] : SRC[src][1])
-    : null;
+const SRC = { roblox: ['official', 'Roblox'], appli: ['gauge', 'Appli'] };
+export const source = (src) =>
+  src === 'cours'
+    ? h('span', { class: 'src direct' }, h('i', { class: 'dot' }), 'En direct')
+    : SRC[src]
+      ? h('span', { class: 'src ' + src }, icon(SRC[src][0], 13), SRC[src][1])
+      : null;
+// « il y a 12 s », qui avance tout seul.
+export const age = (ms, before = '') => (ms ? ticking(() => before + since(ms)) : null);
+// L'étiquette d'un repère : son texte et sa couleur viennent du même calcul que la barre.
+export const mark = (r, text) => h('span', { class: `tag lvt lv${r.lv.id}` }, icon(r.lv.icon, 13), text || r.lv.text);
 export const tag = (text, kind = '', ic) => h('span', { class: 'tag ' + kind }, ic ? icon(ic, 13) : null, text);
 // Écart avec la période d'avant. `bad` : une hausse est une mauvaise nouvelle ; `neutral` : ni l'un ni l'autre.
 export function delta(now, prev, label, o = {}) {
@@ -260,6 +267,7 @@ export function tile(o) {
     ),
     h('div', { class: 'tv' }, h('b', { class: o.v == null ? 'none' : '' }, num(o.v, o.fmt, o.live)), o.tag || null),
     h('div', { class: 'td' }, o.note || ' '),
+    o.more || null,
     o.spark || null,
   ];
   return h(
@@ -303,20 +311,20 @@ export function hbars(list, fmt, o = {}) {
   );
 }
 
-// La jauge des repères : rouge sous 50 %, vert au-dessus. Le curseur glisse jusqu'à la place du jeu.
+// La jauge des repères. La barre se remplit du rouge au vert foncé et s'arrête à la place du jeu.
 export function gauge(r, fmt) {
-  const pos = (p) => (p < 50 ? (p / 50) * 56 : p < 90 ? 57.5 + ((p - 50) / 40) * 29 : 88 + ((p - 90) / 10) * 12); // trois segments séparés
   return part('gauge', 'div', 'gauge', { r, fmt }, (n, first) => {
     const track = h('div', { class: 'gt' }, h('i', { class: 's1' }), h('i', { class: 's2' }), h('i', { class: 's3' }), h('span', { class: 'mk' })),
       foot = h('div', { class: 'gf' });
     n.append(track, foot);
     const set = (o) => {
-      n.className = 'gauge ' + (o.r.good ? 'good' : 'bad');
-      track.lastChild.style.left = pos(o.r.p) + '%';
-      track.style.setProperty('--p', pos(o.r.p) + '%');
+      n.className = o.r.lv.id ? `gauge lv${o.r.lv.id}` : 'gauge off'; // sans place : on ne montre que les deux repères
+      n.dataset.p = o.r.p;
+      track.lastChild.style.left = spot(o.r.p) + '%';
+      track.style.setProperty('--p', spot(o.r.p) + '%');
       foot.replaceChildren(
-        h('span', { style: 'left:56.7%' }, h('b', null, '50 %'), o.fmt(o.r.p50)),
-        h('span', { style: 'left:87.2%' }, h('b', null, 'top 10 %'), o.fmt(o.r.p90)),
+        h('span', { style: 'left:56.7%' }, h('b', null, '50 %'), o.fmt(o.r.mid)),
+        h('span', { style: 'left:87.2%' }, h('b', null, 'top 10 %'), o.fmt(o.r.top)),
       );
     };
     if (still()) set(first);
@@ -327,4 +335,40 @@ export function gauge(r, fmt) {
     }
     return { update: set };
   });
+}
+
+// Un funnel : une barre par étape, et ce qu'on perd entre deux étapes. La plus grosse perte est signalée.
+export function funnelBars(steps, o = {}) {
+  const first = steps[0].v || 1,
+    loss = steps.map((s, i) => (i && steps[i - 1].v ? 1 - s.v / steps[i - 1].v : 0)),
+    worst = Math.max(...loss) > 0.02 ? loss.indexOf(Math.max(...loss)) : -1;
+  return h(
+    'ol',
+    { class: 'funnel' },
+    steps.map((s, i) =>
+      h(
+        'li',
+        { key: s.id || i, class: i === worst ? 'worst' : '' },
+        i
+          ? h(
+              'div',
+              { class: 'fl ' + (loss[i] >= 0.35 ? 'l3' : loss[i] >= 0.15 ? 'l2' : 'l1') },
+              icon('fall', 13),
+              h('b', null, `${loss[i] < 0 ? '+' : '−'}${nf(Math.abs(loss[i]) < 0.1 ? 1 : 0).format(Math.abs(loss[i]) * 100)} %`),
+              i === worst ? h('span', null, 'la plus grosse perte') : s.lost ? h('span', null, s.lost) : null,
+            )
+          : null,
+        h(
+          'div',
+          { class: 'fh' },
+          h('i', null, String(i + 1)),
+          h('span', null, s.name),
+          h('b', null, num(s.v, o.fmt || int)),
+          h('em', null, `${nf(s.v / first < 0.1 ? 1 : 0).format((s.v / first) * 100)} %`),
+        ),
+        h('div', { class: 'fb' }, h('span', { style: `width:${Math.max(s.v > 0 ? 0.8 : 0, (s.v / first) * 100)}%` })),
+        s.note ? h('small', null, s.note) : null,
+      ),
+    ),
+  );
 }
