@@ -3288,9 +3288,13 @@ th button.on {
   color: var(--ink);
 }
 /* Les deux colonnes qui comptent, J1 et J7, sur une bande continue : opaque, et les morceaux se chevauchent, sinon un trait apparaît quand Windows agrandit l'affichage */
+.coh .key {
+  isolation: isolate;
+}
 .coh .key::before {
   content: '';
   position: absolute;
+  z-index: -1; /* derrière le texte de la case */
   inset: -2.5px -3px;
   background: color-mix(in srgb, var(--acc) 13%, var(--card));
 }
