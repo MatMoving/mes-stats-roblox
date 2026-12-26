@@ -287,13 +287,18 @@ export function chart(o) {
     function go(ms) {
       // passe de l'état affiché à l'état voulu
       stop();
-      const b = (target = goal());
-      if (!shown || !seen || ms === 0) {
+      const a = shown,
+        b = (target = goal()),
+        k0 = k;
+      if (!a || !seen || (ms === 0 && k0 >= 1)) {
         draw(b);
         return;
       }
-      const a = shown;
-      stop = animate(ms, (t) => draw(mix(a, b, t)));
+      // k0 < 1 : le tracé d'arrivée était en route, il se termine en même temps
+      stop = animate(k0 < 1 ? Math.max(ms, 700) : ms, (t) => {
+        k = k0 + (1 - k0) * t;
+        draw(ms === 0 ? b : mix(a, b, t));
+      });
     }
     function appear() {
       if (seen) return;

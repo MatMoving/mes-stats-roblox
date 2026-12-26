@@ -461,7 +461,8 @@ function servers(g) {
 }
 function counters(g, d) {
   const t = truth(g, d),
-    part = d === today() ? (Date.now() % DAY) / DAY : 1,
+    gone = (i) => (d === today() ? Math.max(0, Math.min(1, (Date.now() % DAY) / HOUR - i)) : 1), // part déjà passée de l'heure i
+    part = SHAPE.reduce((a, s, i) => a + s * gone(i), 0) / SHAPE_SUM,
     near = (v, s) => Math.round(v * part * wob(g.id + d + s, 0.012)),
     mu = Math.log(median(g, g.id + d)),
     h = new Array(EDGES.length + 1).fill(0),
@@ -475,11 +476,7 @@ function counters(g, d) {
     if (k < 0) k = EDGES.length;
     h[k]++;
   }
-  const spread = (total) =>
-      SHAPE.map((s, i) => {
-        const k = d === today() ? Math.max(0, Math.min(1, (Date.now() % DAY) / HOUR - i)) : 1;
-        return Math.round((total * s * k) / SHAPE_SUM);
-      }),
+  const spread = (total) => SHAPE.map((s, i) => Math.round((total * s * gone(i)) / SHAPE_SUM)),
     nw = near(t.nw, 'n'),
     pt = Math.round(t.dau * t.play * 60);
   const back = Array.from({ length: 14 }, (_, k) => {
