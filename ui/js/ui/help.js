@@ -80,8 +80,8 @@ export const HELP = {
   ],
   coh: [
     'Retour des nouveaux, jour après jour',
-    'Chaque ligne suit les nouveaux joueurs d’une journée : combien reviennent 1 jour après, 2 jours après, etc.',
-    'Plus la case est claire, plus il y a de retours.',
+    'Chaque ligne suit les nouveaux joueurs d’une journée : combien reviennent 1 jour après, 2 jours après, etc. Touche une case pour la lire en une phrase.',
+    'Plus la case est claire, plus il y a de retours. « En calcul » : la journée n’est pas finie, le chiffre monte encore. La moyenne ne compte que les journées finies.',
   ],
   first: [
     'Première partie',

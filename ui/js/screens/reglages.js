@@ -2,38 +2,24 @@
 import { h } from '../core/dom.js';
 import { card, row, seg, toggle, btn, copyBtn, sureBtn } from '../ui/parts.js';
 import { S, redraw, go, back } from '../core/nav.js';
-import { APP, REPO, net, openLink, isDemo } from '../core/bridge.js';
+import { APP, REPO, openLink, isDemo } from '../core/bridge.js';
 import { db, cfg, setCfg, me, saveDb, removeProfile, useProfile } from '../core/store.js';
 import { ago } from '../core/format.js';
 import { G, CAT, queue, has, last } from '../data/roblox.js';
 import { PAGES } from './shell.js';
 import { whoCard, keyLife } from './compte.js';
+import { checkUpdate, updateBtn, updateText, updateNote, updating } from './maj.js';
 import { RIGHTS, missing } from '../data/droits.js';
 import { request, pageShown, blockShown } from '../ui/request.js';
 import { enter, stopDemo, blocks } from '../main.js';
 
-const newer = (a, b) => {
-  const x = String(a).replace(/^v/, '').split('.').map(Number),
-    y = String(b).split('.').map(Number);
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-  return false;
-};
-// Regarde la dernière version publiée sur GitHub. Renvoie null si l'application est à jour.
-export async function checkUpdate() {
-  const r = await net('GET', `https://api.github.com/repos/${REPO}/releases/latest`, { tries: 1 });
-  if (!r.ok) throw new Error('GitHub ne répond pas');
-  const v = String(r.json.tag_name || '').replace(/^v/, '');
-  if (!v || !newer(v, APP.version)) return null;
-  const ext = { android: '.apk', windows: '.exe' }[APP.platform],
-    file = ext && (r.json.assets || []).find((a) => String(a.name).toLowerCase().endsWith(ext));
-  return { version: v, url: (file && file.browser_download_url) || r.json.html_url || `https://github.com/${REPO}/releases/latest` };
-}
 // Un résumé technique à envoyer en cas de problème. La clé n'y figure jamais.
 function diagnostic() {
   const p = me(),
     out = [
       `Mes Stats ${APP.version} · ${APP.platform} · ${new Date().toISOString()}`,
       `file : ${queue.waiting} question(s), pause ${Math.round(queue.held / 1000)} s`,
+      ...(S.update ? [`mise à jour : ${S.update.version}${S.update.err ? ', échec : ' + S.update.err : ''}`] : []),
     ];
   for (const x of p.games) {
     const g = G(x.universeId),
@@ -205,7 +191,7 @@ export function reglages() {
     redraw();
     try {
       S.update = await checkUpdate();
-      f.up = S.update ? `Version ${S.update.version} disponible` : `Vous êtes à jour (version ${APP.version})`;
+      f.up = S.update ? '' : `Tu es à jour (version ${APP.version})`;
       f.upOk = true;
     } catch {
       f.up = 'Impossible de vérifier : es-tu connecté à Internet ?';
@@ -346,10 +332,14 @@ export function reglages() {
         h(
           'div',
           { class: 'btns' },
-          btn('Rechercher une mise à jour', check, { icon: 'refresh', kind: S.update ? 'ghost' : '' }),
-          S.update ? btn(`Télécharger la ${S.update.version}`, () => openLink(S.update.url), { icon: 'download' }) : null,
+          btn('Rechercher une mise à jour', check, { icon: 'refresh', kind: S.update ? 'ghost' : '', disabled: updating() }),
+          S.update ? updateBtn() : null,
         ),
-        f.up ? h('p', { class: 'msg ' + (f.upOk ? 'ok' : 'err'), style: 'margin-top:10px' }, f.up) : null,
+        S.update
+          ? [h('p', { class: 'msg ' + (S.update.err ? 'err' : 'ok'), style: 'margin-top:10px', key: 'majtext' }, updateText()), updateNote()]
+          : f.up
+            ? h('p', { class: 'msg ' + (f.upOk ? 'ok' : 'err'), style: 'margin-top:10px', key: 'majtext' }, f.up)
+            : null,
         h(
           'div',
           { class: 'row', style: 'margin-top:14px' },

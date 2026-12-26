@@ -2,7 +2,8 @@
 import { loadFile, saveFile, deleteFile } from './bridge.js';
 import { motion } from './dom.js';
 
-export const db = { v: 2, active: null, profiles: [] };
+// ver : dernière version de l'application ouverte sur cet appareil, pour annoncer une mise à jour réussie
+export const db = { v: 2, ver: '', active: null, profiles: [] };
 export const CFG = {
   theme: 'marron',
   page: 'resume',
@@ -12,6 +13,7 @@ export const CFG = {
   curve: 'play',
   funnel: 7,
   paths: 'joueurs',
+  cohort: 'part',
   off: {},
   motion: true,
   sort: 'live',
@@ -47,9 +49,13 @@ export const gameOf = (id) => {
 };
 
 let timer = 0;
+export const saveDbNow = () => {
+  clearTimeout(timer);
+  return saveFile('comptes', db);
+};
 export const saveDb = () => {
   clearTimeout(timer);
-  timer = setTimeout(() => saveFile('comptes', db), 250);
+  timer = setTimeout(saveDbNow, 250);
 };
 export function applyLook() {
   document.documentElement.dataset.theme = cfg.theme === 'noir' ? 'noir' : 'marron';
@@ -70,7 +76,9 @@ export async function loadDb() {
   const o = await loadFile('comptes');
   db.profiles = [];
   db.active = null;
+  db.ver = '';
   if (o && Array.isArray(o.profiles)) {
+    db.ver = o.ver || '1.1.2'; // jusqu'à la 1.1.2, la version n'était pas notée
     db.active = o.active || null;
     db.profiles = o.profiles.map((p) => ({ ...p, key: p.key || '', games: Array.isArray(p.games) ? p.games : [] }));
   }

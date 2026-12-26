@@ -27,11 +27,12 @@ import {
   left,
 } from '../core/format.js';
 import { pts, rows, has, last, oldDay, needDay } from '../data/roblox.js';
-import { kpiDay, val, span, curve, stretch, report, covered, comeback, lagOf, lastKnown, thin } from '../data/day.js';
+import { kpiDay, val, span, curve, stretch, report, covered, lagOf, lastKnown, thin } from '../data/day.js';
 import { rank, judge, marks, markOf, factor, overDays, level, phrase } from '../data/bench.js';
 import { playersNow } from '../data/live.js';
 import { noteOf, freshDay, ready } from '../data/note.js';
 import { pathsCard } from './chemins.js';
+import { cohorts, cohortSub } from './cohortes.js';
 import { noteCard } from './potentiel.js';
 
 export const KEYS = {
@@ -573,43 +574,6 @@ export function dayVsDay(g, key, o, d = today()) {
     ...(o.more || {}),
   });
 }
-// Retours des nouveaux, une ligne par journée d'arrivée.
-export function cohorts(g, n = 8, days = 7) {
-  const r = rows(g, 'coh'),
-    t = today(),
-    at = (d, k) => {
-      const x = r.find((q) => q.id === String(k)),
-        p = x && x.p.find((q) => q[0] === d * DAY);
-      return p ? p[1] * 100 : null;
-    };
-  const list = [];
-  for (let d = t - 2; d > t - 2 - n; d--) {
-    const c = [];
-    for (let k = 1; k <= days; k++) {
-      let v = at(d, k);
-      if (v == null && d + k < t) v = comeback(g, d, k);
-      c.push(d + k >= t ? undefined : v);
-    }
-    if (c.some((v) => v != null)) list.push({ d, c, n: val(g, 'nw', d).v });
-  }
-  if (!list.length) return null;
-  const top = Math.max(4, ...list.flatMap((x) => x.c.filter((v) => v != null)));
-  const shade = (v) => Math.round(8 + Math.min(1, v / top) ** 0.7 * 92);
-  const cell = (v, i) => {
-    if (v === undefined) return h('td', { class: 'w', title: 'Pas encore passé' });
-    if (v == null) return h('td', { class: 'n' }, '·');
-    return h('td', { class: 'c' + (i === 0 || i === 6 ? ' lit' : ''), style: `--v:${shade(v)}` }, nf(v < 10 ? 1 : 0).format(v));
-  };
-  const head = h(
-    'tr',
-    null,
-    h('th', null, 'Arrivés'),
-    h('th', null, 'Nouv.'),
-    Array.from({ length: days }, (_, i) => h('th', null, `J${i + 1}`)),
-  );
-  const body = list.map((x) => h('tr', { key: x.d }, h('td', null, dayName(x.d)), h('td', { class: 'n' }, short(x.n)), x.c.map(cell)));
-  return h('div', { class: 'heat' + (days > 7 ? ' wide' : '') }, h('table', null, h('thead', null, head), h('tbody', null, body)));
-}
 export function sourceBars(g, key, days, o = {}) {
   const end = o.end != null ? o.end * DAY : last(g, key),
     list = dress('source', rows(g, key))
@@ -764,7 +728,7 @@ export function resume(g, game) {
         icon: 'retention',
         title: 'Retour des nouveaux joueurs',
         help: 'coh',
-        sub: 'Sur 100 nouveaux arrivés ce jour-là, combien reviennent 1, 2, 3… jours plus tard',
+        sub: cohortSub(),
         right: more('retention'),
       },
       waitOr(g, 'coh', cohorts(g), 'Il faut au moins deux jours de joueurs'),

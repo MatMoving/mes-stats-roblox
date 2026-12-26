@@ -39,6 +39,13 @@ export function saveFile(name, data) {
 }
 export const deleteFile = (name) => (demo ? Promise.resolve(delete memory[name]) : invoke('file_delete', { name }).catch(() => {}));
 export const openLink = (url) => invoke('open_url', { url }).catch(() => {});
+// Windows : télécharge l'installateur publié sur GitHub, le vérifie, le lance et ferme l'application, qui se rouvre à jour.
+// `part` reçoit le pourcentage téléchargé. Ne revient que si ça n'a pas marché.
+export function installUpdate(version, part) {
+  const progress = new core.Channel();
+  progress.onmessage = part;
+  return invoke('update_install', { version, progress });
+}
 export const smoke = (report) => invoke('smoke', { report: report == null ? null : JSON.stringify(report) });
 
 // Une panne de réseau, dite simplement. La cause technique reste dans `cause`.

@@ -243,6 +243,54 @@ export function val(g, k, d) {
   return off != null ? { d, v: off, off, app, src: 'roblox' } : { d, v: app, off, app, src: app == null ? null : 'appli' };
 }
 
+// ---------- Le retour des nouveaux, jour après jour ----------
+const CARD = { 1: 'd1', 7: 'd7', 30: 'd30' }; // ces colonnes sont aussi des cartes : le même chiffre des deux côtés
+function published(g, d, k) {
+  const o = CARD[k] ? official(g, CARD[k], d) : null;
+  if (o != null) return o;
+  const x = rows(g, 'coh').find((q) => q.id === String(k)),
+    p = x && lookup(x.p).get(d);
+  return p ? p[1] * 100 : null;
+}
+// Une case : les nouveaux du jour `d`, `k` jours plus tard. Part (v) et nombre (n) de ceux qui sont revenus.
+// fini · cours (aujourd'hui : ça monte encore) · attend (aujourd'hui, mais pas encore mesuré) · vide (jamais mesuré) · futur
+export function returned(g, d, k, of = newcomers(g, d)) {
+  const at = d + k,
+    open = at === today(),
+    size = of && of.n;
+  if (at > today()) return { state: 'futur' };
+  const off = open ? null : published(g, d, k);
+  if (off != null) return { state: 'fini', v: off, n: size == null ? null : Math.round((off * size) / 100) };
+  const v = comeback(g, d, k);
+  if (v == null) return { state: open ? 'attend' : 'vide' };
+  const c = counted(g, at);
+  return { state: open ? 'cours' : 'fini', v, n: k === 30 ? c.r30 : c.r[k - 1] };
+}
+// Le tableau : une ligne par journée d'arrivée, de la plus ancienne à la plus récente, et la moyenne des journées finies, pesée par le nombre de nouveaux.
+export function returns(g, n, days) {
+  const list = [],
+    cols = Array.from({ length: days }, (_, i) => i + 1);
+  for (let d = today() - n; d < today(); d++) {
+    const of = newcomers(g, d),
+      c = cols.map((k) => returned(g, d, k, of));
+    if ((of && of.n) || c.some((x) => x.v != null)) list.push({ d, n: of ? of.n : null, about: !!(of && of.about), c });
+  }
+  const mean = cols.map((k) => {
+    const done = list.filter((x) => x.n && x.c[k - 1].state === 'fini'),
+      size = sum(done.map((x) => x.n));
+    return size
+      ? {
+          v: sum(done.map((x) => x.c[k - 1].v * x.n)) / size,
+          n: sum(done.map((x) => x.c[k - 1].n)),
+          of: size,
+          from: done[0].d,
+          to: done[done.length - 1].d,
+        }
+      : null;
+  });
+  return { list, mean, total: sum(list.map((x) => x.n)) };
+}
+
 // Trop peu de monde pour s'y fier ? Sur 12 nouveaux joueurs, un seul retour change la rétention de 8 points.
 const BASE = {
   d1: ['nw', 100],

@@ -2,7 +2,10 @@
 //!
 //! L'interface (dossier `ui/`) ne peut rien faire d'autre que ce qui est listé ici :
 //! lire et écrire ses propres fichiers de données, interroger une courte liste de
-//! serveurs (Roblox et GitHub), et ouvrir un lien dans le navigateur.
+//! serveurs (Roblox et GitHub), ouvrir un lien dans le navigateur, et installer une
+//! mise à jour publiée sur le GitHub du projet (`maj.rs`, Windows seulement).
+
+mod maj;
 
 use std::{collections::HashMap, fs, path::PathBuf, sync::OnceLock, time::Duration};
 
@@ -28,7 +31,21 @@ static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
 fn client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
+        // Une réponse « va voir ailleurs » n'est suivie que sur le même serveur : la clé ne peut pas partir avec elle.
+        let same_host = reqwest::redirect::Policy::custom(|attempt| {
+            let from = attempt
+                .previous()
+                .last()
+                .and_then(|u| u.host_str().map(str::to_string));
+            if attempt.previous().len() < 5 && from.as_deref() == attempt.url().host_str() {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        });
         reqwest::Client::builder()
+            .https_only(true)
+            .redirect(same_host)
             .timeout(Duration::from_secs(30))
             .user_agent(concat!("MesStats/", env!("CARGO_PKG_VERSION")))
             .build()
@@ -181,6 +198,10 @@ fn smoke(app: AppHandle, report: Option<String>) -> bool {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            maj::tidy(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             file_load,
             file_save,
@@ -188,6 +209,7 @@ pub fn run() {
             net_request,
             open_url,
             app_info,
+            maj::update_install,
             smoke
         ])
         .run(tauri::generate_context!())

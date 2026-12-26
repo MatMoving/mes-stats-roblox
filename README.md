@@ -35,6 +35,13 @@ Un serveur déjà ouvert garde l'ancien code : après une publication, rien n'ar
 
 Réglages → **Transférer ce compte** : choisis un code secret, copie le code, colle-le sur l'autre appareil (« J'ai déjà un compte ailleurs »). Le code est chiffré avec ton code secret. Les réglages modifiés plus tard ne se recopient pas tout seuls.
 
+### Mettre à jour
+
+Rien à désinstaller : le compte, la clé, les réglages et les chiffres gardés sont dans un dossier à part, que la mise à jour ne touche pas.
+
+- **Windows** : quand une version est prête, le bouton « Mettre à jour » (en haut de l'écran, ou dans Réglages) télécharge l'installateur sur ce dépôt, vérifie sa taille et son empreinte SHA-256, puis ferme et rouvre l'application. Ouvrir soi-même un nouvel installateur marche aussi : il remplace l'ancienne version sans poser de question.
+- **Android** : « Télécharger », puis ouvre le fichier : il s'installe par-dessus.
+
 ## Comment les chiffres sont calculés
 
 Chez Roblox, une journée va de minuit à minuit UTC : elle se termine à 1 h du matin en France l'hiver, 2 h l'été.
@@ -49,6 +56,7 @@ Chez Roblox, une journée va de minuit à minuit UTC : elle se termine à 1 h du
 - **Rétention J1** = nouveaux du jour revenus le lendemain ÷ nouveaux du jour. **Temps de jeu** = temps total ÷ joueurs du jour. **Session médiane** = la durée du milieu.
 - Une moyenne sur plusieurs jours est pesée : un jour à 1 000 joueurs compte dix fois plus qu'un jour à 100.
 - La place parmi les autres jeux vient des repères de Roblox pour ton genre (le milieu et le meilleur dixième, jour par jour). Elle est estimée avec une courbe en cloche qui passe par ces deux repères et marquée « environ », sauf quand Roblox donne une place qui va avec ses propres repères. Comparée à neuf places officielles, elle se trompe de 4 points en moyenne. L'étiquette, la couleur, la barre et la phrase viennent du même calcul.
+- **Retour des nouveaux** : une ligne par journée d'arrivée, de la plus ancienne à la plus récente, une colonne par jour passé depuis, en part ou en nombre de joueurs. La case de la journée en cours est marquée « en calcul » ; la moyenne ne compte que les journées finies, pesées par leur nombre de nouveaux. Le script ne reconnaît que les joueurs venus depuis son installation : avant, la case attend le chiffre de Roblox.
 - **À ce rythme** : la rétention et le temps de jeu montent au fil de la journée. L'application estime où ils finiront d'après l'heure habituelle des retours les jours d'avant.
 - L'écran **Algorithme** suit ce que Roblox dit regarder pour l'accueil ([documentation](https://create.roblox.com/docs/discovery)) ; seuls les joueurs venus de l'accueil y comptent.
 - Dans l'application, chaque chiffre a un bouton « i » qui explique ce qu'il veut dire et comment il est obtenu.
@@ -83,7 +91,7 @@ Roblox ne donne pas à une clé API les lectures, leur coût ni le temps de jeu 
 ## Ce que l'application fait de tes données
 
 - La clé API, les comptes et les réglages sont dans le dossier privé de l'application, sur l'appareil. Ils ne sont pas chiffrés sur le disque : ne partage pas ce dossier.
-- L'application ne contacte que Roblox (`apis`, `games`, `groups`, `users` et `thumbnails.roblox.com`) et GitHub (`api.github.com`, pour les mises à jour). Cette liste est fixée dans le code Rust ; la clé n'est envoyée qu'à `apis.roblox.com`. Les images des jeux viennent du serveur d'images de Roblox (`rbxcdn.com`).
+- L'application ne contacte que Roblox (`apis`, `games`, `groups`, `users` et `thumbnails.roblox.com`) et GitHub pour les mises à jour (`api.github.com`, et `github.com` quand tu touches « Mettre à jour »). Cette liste est fixée dans le code Rust ; la clé n'est envoyée qu'à `apis.roblox.com`. Les images des jeux viennent du serveur d'images de Roblox (`rbxcdn.com`).
 - Le script du jeu garde, pour chaque joueur, son premier jour, son dernier jour et son dernier jour d'achat, dans le DataStore `MesStatsJoueurs` (clé `u` suivie du numéro du joueur). Aucun pseudo, rien n'est envoyé ailleurs. Pour que Roblox efface ces lignes tout seul quand un joueur demande la suppression de ses données, ajoute un modèle de suppression dans Creator Hub → Data stores manager → RTBF Deletion : data store `MesStatsJoueurs`, clé `u{UserId}`.
 
 ## Limites connues
@@ -99,7 +107,7 @@ Roblox ne donne pas à une clé API les lectures, leur coût ni le temps de jeu 
 
 | Dossier | Rôle |
 |---|---|
-| `src-tauri/` | Cœur natif en Rust ([Tauri 2](https://tauri.app)) : stockage local, requêtes vers la liste de serveurs autorisés, ouverture des liens. |
+| `src-tauri/` | Cœur natif en Rust ([Tauri 2](https://tauri.app)) : stockage local, requêtes vers la liste de serveurs autorisés, ouverture des liens, mise à jour sur Windows (`src/maj.rs`). `installateur/` : ce qui permet à l'installateur de remplacer l'ancienne version sans question. |
 | `ui/` | Interface en HTML, CSS et JavaScript, sans dépendance. `js/core` : base ; `js/data` : lecture et calculs ; `js/ui` : graphiques et morceaux d'écran ; `js/screens` : les écrans. |
 | `roblox/` | Script du jeu et texte à donner à son IA. Après une modification : `npm run script`, qui les recopie dans l'interface. |
 | `tests/` | Simulation du script et vérification des calculs (`npm test`, avec l'interpréteur [Luau](https://github.com/luau-lang/luau/releases)). |
@@ -114,9 +122,9 @@ npm run format   # met le code en forme
 
 ### Publier une version
 
-1. Change le numéro de version dans `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` et `package.json`, et le texte de `NOTES.md`.
+1. Change le numéro de version dans `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` et `package.json`, et le texte de `NOTES.md`. Le nom du fichier Windows (`MesStats-Setup-<version>.exe`) ne doit pas changer : l'application n'installe que celui-là.
 2. Onglet **Actions** → **Fabriquer les applications (Windows et Android)** → **Run workflow**.
-3. GitHub vérifie les calculs, fabrique le `.exe` et le `.apk`, lance les deux applications pour vérifier qu'elles démarrent, puis publie les fichiers dans **Releases**. Dans l'application, « Rechercher une mise à jour » les propose alors.
+3. GitHub vérifie les calculs, fabrique le `.exe` et le `.apk`, lance les deux applications pour vérifier qu'elles démarrent, essaie la mise à jour sur un vrai Windows (par-dessus la version publiée, puis avec le bouton de l'application), et publie les fichiers dans **Releases**. L'application annonce alors la nouvelle version toute seule.
 
 ### Signature Android fixe (conseillé)
 

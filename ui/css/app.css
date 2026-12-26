@@ -3220,69 +3220,242 @@ th button.on {
   display: block;
   margin-top: 4px;
 }
-.heat {
+.cohead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+.coh {
   overflow-x: auto;
-  margin: 0 -4px;
-  padding: 0 4px 4px;
+  margin: 0 -4px; /* l'écart entre les cases : les bords restent alignés sur le texte */
+  padding-bottom: 2px;
 }
-.heat table {
+.coh table {
+  width: 100%;
+  table-layout: fixed;
   border-collapse: separate;
-  border-spacing: 3px;
+  border-spacing: 4px;
 }
-.heat.wide table {
-  min-width: 470px;
+.coh.wide table {
+  min-width: 560px;
 }
-.heat th,
-.heat td {
-  padding: 7px 4px;
+.coh th,
+.coh td {
+  position: relative;
+  padding: 0;
   text-align: center;
   background: none;
-  font-size: 12.5px;
-  position: static;
+  border: 0;
+  font-size: 13px;
 }
-.heat tbody tr:hover {
+.coh tbody tr:hover {
   background: none;
 }
-.heat td:first-child,
-.heat th:first-child {
-  text-align: left;
-  color: var(--ink2);
-  padding-right: 6px;
+.coh th {
+  height: 34px;
+  color: var(--mut);
+  font-weight: 560;
 }
-.heat td.c,
-.heat td.w {
-  min-width: 30px;
+.coh th.key {
+  color: var(--ink);
+  font-weight: 700;
+}
+.coh .ar {
+  width: 118px;
+  text-align: left;
+}
+.coh th.ar {
+  font-size: 12.5px;
+}
+.coh .ar b {
+  display: block;
+  color: var(--ink2);
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+.coh .ar small {
+  display: block;
+  color: var(--mut);
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+.coh .first .ar b {
+  color: var(--ink);
+}
+/* Les deux colonnes qui comptent, J1 et J7, sur une bande continue : opaque, et les morceaux se chevauchent, sinon un trait apparaît quand Windows agrandit l'affichage */
+.coh .key::before {
+  content: '';
+  position: absolute;
+  inset: -2.5px -3px;
+  background: color-mix(in srgb, var(--acc) 13%, var(--card));
+}
+.coh thead .key::before {
+  border-radius: 12px 12px 0 0;
+  background: color-mix(in srgb, var(--acc) 22%, var(--card));
+}
+.coh tbody tr:last-child .key::before {
+  border-radius: 0 0 12px 12px;
+}
+.coh .cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink2);
+  font: inherit;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.coh .cell b {
+  font: 620 13.5px var(--num);
+  font-variant-numeric: tabular-nums;
+}
+.coh .cell i {
+  font-style: normal;
+  font-weight: 500;
+}
+.coh .cell small {
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: var(--mut);
+}
+/* Une seule teinte, du bleu nuit au bleu clair : plus c'est clair, plus il y a de retours */
+.coh .full {
+  color: #fff;
+  background: color-mix(in oklab, #a3c9fb calc((var(--v) - 50) * 2%), color-mix(in oklab, #2f72c9 calc(var(--v) * 2%), #26364c));
+}
+.coh .full.dark {
+  color: #0b1524;
+}
+.coh .now {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.coh .plain {
+  color: var(--ink);
+}
+.coh .mid {
+  cursor: default;
+  color: var(--ink2);
+}
+.coh .dot0 {
+  color: var(--mut);
+}
+.coh .cell.on {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .coh button.cell:hover {
+    filter: brightness(1.12);
+  }
+}
+.cohread {
+  margin: 12px 0 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+  line-height: 1.5;
+  min-height: 1.5em;
+}
+.cohread b {
+  color: var(--ink);
+}
+.cohleg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 10px;
+  color: var(--mut);
+  font-size: 12px;
+}
+.cohleg span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.cohleg .ramp {
+  width: 88px;
+  height: 9px;
+  border-radius: 5px;
+  background: linear-gradient(90deg in oklab, #26364c, #2f72c9, #a3c9fb);
+}
+.cohleg .mini {
+  width: 16px;
+  height: 11px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 32%, transparent);
 }
 @media (max-width: 719px) {
-  .heat table {
-    border-spacing: 2px;
+  .coh {
+    margin: 0 -3px;
   }
-  .heat th,
-  .heat td {
-    padding: 7px 1px;
+  .coh table {
+    border-spacing: 3px;
+  }
+  .coh .ar {
+    width: 78px;
+  }
+  .coh .second .ar b {
     font-size: 12px;
   }
-  .heat td.c,
-  .heat td.w {
-    min-width: 27px;
+  .coh th.ar {
+    font-size: 0;
+  }
+  .coh .ar b {
+    font-size: 13px;
+  }
+  .coh .ar small {
+    font-size: 11px;
+  }
+  .coh .key::before {
+    inset: -2px;
+  }
+  .coh .cell b {
+    font-size: 13px;
+  }
+  .coh .cell i {
+    display: none;
+  }
+  .coh .cell small {
+    font-size: 9.5px;
+  }
+  /* Dix colonnes ne tiennent pas : J1 à J7 d'abord, les autres en faisant glisser. Les dates restent en place. */
+  .coh.wide table {
+    width: calc(78px + (100% - 78px) * 10 / 7.25);
+    min-width: 0;
+  }
+  .coh.wide .ar {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+  }
+  /* le fond déborde entre les lignes, sinon les cases qui glissent dessous se voient */
+  .coh.wide .ar::before {
+    content: '';
+    position: absolute;
+    inset: -2px 0;
+    z-index: -1;
+    background: var(--card);
   }
 }
-.heat td.c {
-  border-radius: 8px;
-  color: #fff;
-  font-weight: 560;
-  background: color-mix(in srgb, #2f86ea calc(var(--v) * 1%), #2a2421);
-}
-.heat td.c.lit {
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.28);
-}
-.heat td.w {
-  color: var(--mut);
-  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px);
-  border-radius: 8px;
-}
-.heat td.n {
-  color: var(--mut);
+@media (max-width: 350px) {
+  .coh .cell small {
+    display: none;
+  }
 }
 
 /* ---------- Bilan ---------- */

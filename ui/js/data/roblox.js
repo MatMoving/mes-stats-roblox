@@ -214,18 +214,21 @@ export async function open(id) {
   return g;
 }
 const timers = {};
-export function keep(id) {
-  if (timers[id]) return;
-  timers[id] = setTimeout(() => {
-    delete timers[id];
-    const g = games[id];
-    if (!g) return;
-    const o = { v: 2 };
-    for (const k of KEEP) if (g[k] != null) o[k] = g[k];
-    if (o.q) o.q = Object.fromEntries(Object.entries(o.q).filter(([k]) => !k.startsWith('x:'))); // les détails ouverts à la demande ne sont pas gardés
-    saveFile('jeu-' + id, o);
-  }, 1500);
+function write(id) {
+  clearTimeout(timers[id]);
+  delete timers[id];
+  const g = games[id];
+  if (!g) return;
+  const o = { v: 2 };
+  for (const k of KEEP) if (g[k] != null) o[k] = g[k];
+  if (o.q) o.q = Object.fromEntries(Object.entries(o.q).filter(([k]) => !k.startsWith('x:'))); // les détails ouverts à la demande ne sont pas gardés
+  return saveFile('jeu-' + id, o);
 }
+export function keep(id) {
+  if (!timers[id]) timers[id] = setTimeout(() => write(id), 1500);
+}
+// Avant de fermer l'application : écrit tout de suite ce qui attendait.
+export const keepNow = () => Promise.all(Object.keys(timers).map(write));
 export const rows = (g, k) => (g.q[k] && g.q[k].r) || [];
 export const pts = (g, k) => {
   const r = rows(g, k);

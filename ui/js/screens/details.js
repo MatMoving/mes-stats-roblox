@@ -14,7 +14,8 @@ import { judge, markOf, factor, phrase } from '../data/bench.js';
 import { funnel } from '../data/events.js';
 import { filled, endOf } from '../data/paths.js';
 import { stay, stayAt } from '../data/note.js';
-import { infoOf, kpiCard, moreTile, dayVsDay, cohorts, sourceBars, products, waitOr, guidesOf, toNext } from './resume.js';
+import { infoOf, kpiCard, moreTile, dayVsDay, sourceBars, products, waitOr, guidesOf, toNext } from './resume.js';
+import { cohorts, cohortSub } from './cohortes.js';
 import { compare, pathsCard } from './chemins.js';
 import { panel, askOf } from './courbes.js';
 
@@ -321,7 +322,7 @@ export function retention(g) {
         icon: 'retention',
         title: 'Retour des nouveaux, jour après jour',
         help: 'coh',
-        sub: 'Sur 100 nouveaux arrivés ce jour-là, combien reviennent 1, 2, 3… jours plus tard',
+        sub: cohortSub(),
       },
       waitOr(g, 'coh', cohorts(g, 14, 10), 'Il faut au moins deux jours de joueurs'),
     ),

@@ -82,15 +82,6 @@ jobs:
             Start-Sleep -Seconds 2
           }
           Remove-Item Env:MES_STATS_DEMO
-      - name: Aperçu des photos dans le journal
-        shell: bash
-        continue-on-error: true
-        run: python -m pip install --quiet pillow && python .github/scripts/apercu.py photos
-      - uses: actions/upload-artifact@v7
-        with:
-          name: photos-windows
-          path: photos
-          retention-days: 3
       - name: Mesure de la mémoire utilisée (application ouverte sur son écran d'accueil)
         shell: pwsh
         run: |
@@ -108,6 +99,28 @@ jobs:
           Write-Host ("Avec le moteur d'affichage de Windows (WebView2), {0} processus : {1:N0} Mo de mémoire privée, {2:N0} Mo en comptant la mémoire partagée" -f $procs.Count, ($prive / 1MB), ($total / 1MB))
           $procs | Sort-Object WorkingSet64 -Descending | ForEach-Object { "{0,-26} {1,6:N0} Mo" -f $_.ProcessName, ($_.WorkingSet64 / 1MB) }
           Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue
+      - name: Étiqueter une copie en 1.0.0, pour essayer la mise à jour depuis l'application
+        shell: bash
+        run: |
+          npx tauri build --no-bundle --config '{"version":"1.0.0"}'
+          mkdir -p essai && cp src-tauri/target/release/mes-stats.exe essai/mes-stats-1.0.0.exe
+      - name: Essai de la mise à jour (par-dessus la version publiée, puis depuis l'application)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/essai-maj.ps1 -Installateur "MesStats-Setup-$env:V.exe" -Version $env:V -Etiquetee100 essai\mes-stats-1.0.0.exe
+      - name: Aperçu des photos dans le journal
+        if: always()
+        shell: bash
+        continue-on-error: true
+        run: python -m pip install --quiet pillow && python .github/scripts/apercu.py photos
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: photos-windows
+          path: photos
+          retention-days: 3
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: application-windows

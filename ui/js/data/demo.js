@@ -834,7 +834,15 @@ function counters(g, d) {
   }
   const by = (w, total) => {
       const all = w.reduce((a, x) => a + x, 0);
-      return w.map((x, i) => Math.round((total * x * gone(i)) / all));
+      // on arrondit le total cumulé, pas chaque heure : quatre retours dans la journée ne doivent pas donner zéro
+      let sum = 0,
+        given = 0;
+      return w.map((x, i) => {
+        sum += (total * x * gone(i)) / all;
+        const n = Math.round(sum) - given;
+        given += n;
+        return n;
+      });
     },
     early = SHAPE.map((x, i) => x * (1.3 - i * 0.025)), // la première venue du jour arrive plus tôt que les suivantes
     all = (list) => list.reduce((a, x) => a + x, 0),

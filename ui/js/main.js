@@ -1,6 +1,6 @@
 // Mes Stats — point de départ : chargement, affichage, et rythme des mises à jour.
 import { h, paint } from './core/dom.js';
-import { APP, REPO, hasCore, appInfo, wait, net, smoke, setDemo, isDemo, loadFile, saveFile, deleteFile, openLink } from './core/bridge.js';
+import { APP, REPO, hasCore, appInfo, wait, net, smoke, setDemo, isDemo, loadFile, saveFile, deleteFile } from './core/bridge.js';
 import { db, cfg, me, gameOf, loadDb, useProfile, hasCrypto, applyLook, saveDb } from './core/store.js';
 import { S, onPaint, redraw, start, openGame, go } from './core/nav.js';
 import { DAY, MIN, HOUR, today, dayName } from './core/format.js';
@@ -43,7 +43,8 @@ import { CARDS, pubs, pubsExtras } from './screens/pubs.js';
 import { relier, testLink } from './screens/relier.js';
 import { key } from './screens/cle.js';
 import { welcome, add, transfer, importer, greet } from './screens/compte.js';
-import { reglages, checkUpdate } from './screens/reglages.js';
+import { reglages } from './screens/reglages.js';
+import { lookForUpdate, updateBtn, updateText, welcomeBack } from './screens/maj.js';
 import { fenetre, feed } from './screens/fenetre.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,13 +86,7 @@ function notices() {
     );
   if (S.update && S.view !== 'reglages')
     out.push(
-      h(
-        'div',
-        { class: 'banner slim', key: 'up' },
-        icon('download', 19),
-        h('div', null, h('b', null, `La version ${S.update.version} est prête`)),
-        btn('Télécharger', () => openLink(S.update.url), { kind: 'small' }),
-      ),
+      h('div', { class: 'banner slim', key: 'up' }, icon('download', 19), h('div', null, h('b', null, updateText())), updateBtn({ kind: 'small' })),
     );
   if (!APP.online && !isDemo())
     out.push(
@@ -513,18 +508,13 @@ async function boot() {
     if (APP.demo !== 'jeux') openGame(me().games[0].universeId, APP.demo);
   } else {
     enter();
+    welcomeBack();
     selfTest();
   }
   if (!APP.online) reconnect();
   setInterval(tick, 2500);
-  checkUpdate()
-    .then((u) => {
-      if (u) {
-        S.update = u;
-        redraw();
-      }
-    })
-    .catch(() => {});
+  lookForUpdate();
+  setInterval(lookForUpdate, 6 * HOUR);
 }
 // Sur ordinateur, les flèches ← et → changent de jour dans le Résumé.
 addEventListener('keydown', (e) => {
@@ -540,6 +530,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('online', () => {
   APP.online = true;
+  if (!S.update) lookForUpdate();
   tick();
   redraw();
 });
