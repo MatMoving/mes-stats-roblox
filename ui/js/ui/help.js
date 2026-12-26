@@ -129,6 +129,43 @@ export const HELP = {
     'Le nombre de personnes à qui Roblox a montré ton jeu, et la part qui l’a lancé.',
     'Nouveaux joueurs arrivés par ce chemin ÷ personnes qui l’ont vu par ce chemin.',
   ],
+  note: [
+    'La note de potentiel',
+    'Une note sur 100 pour décider après 3 jours de pub : continuer, corriger ou arrêter. 50 est le jeu du milieu de ton genre, 90 le début des 10 % meilleurs.',
+    'Temps de jeu 25 points, retours 25, début de partie 20, clics 10, argent 10, amis 10. Chaque sujet reçoit sa place parmi les jeux du même genre, et la note est leur moyenne. Un sujet sans assez de joueurs ne compte pas. L’appli prend les derniers jours jusqu’à réunir 1 000 nouveaux joueurs, 3 jours au plus (7 si le jeu est petit). Roblox ne publie aucun poids : ces points sont un choix, calculé par du code et non par une IA.',
+  ],
+  minia: [
+    'Tes miniatures',
+    'Une annonce montre une miniature. Son CTR dit combien de personnes cliquent quand elles la voient.',
+    'CTR = clics ÷ impressions. Une même image utilisée dans plusieurs campagnes est réunie. « La meilleure » n’est écrit que si l’écart est trop grand pour être du hasard, et jamais sous 1 000 impressions.',
+  ],
+  miniahome: [
+    'Tes miniatures sur l’accueil',
+    'Quand ton jeu a plusieurs miniatures, Roblox les essaie lui-même sur l’accueil. C’est gratuit, et séparé des pubs.',
+    'Vraies parties ÷ affichages, donné par Roblox. Une « vraie partie » est assez longue pour compter : c’est plus exigeant qu’un clic.',
+  ],
+  adUsd: [
+    'Dépensé en pub',
+    'Ce que toutes tes campagnes ont coûté sur la période.',
+    'Donné par Roblox en dollars, y compris pour la journée en cours.',
+  ],
+  adVue: [
+    'Impressions',
+    'Combien de fois tes pubs se sont affichées. La même personne peut les voir plusieurs fois.',
+    'Donné par Roblox, presque en direct.',
+  ],
+  adClic: ['Clics', 'Combien de fois quelqu’un a touché ta pub. Tous ne lancent pas le jeu ensuite.', 'Donné par Roblox, presque en direct.'],
+  adCtr: ['CTR, le taux de clic', 'Sur 100 affichages de la pub, combien de clics. C’est la miniature qui joue.', 'Clics ÷ impressions.'],
+  adNew: [
+    'Joueurs venus des pubs',
+    'Les nouveaux joueurs arrivés en cliquant sur une pub.',
+    'Nouveaux joueurs dont le chemin d’arrivée est « Publicités ». Roblox le publie le lendemain, souvent vers 18 h.',
+  ],
+  adCpn: [
+    'Prix d’un nouveau joueur',
+    'Ce que coûte chaque nouveau joueur amené par les pubs.',
+    'Dépense ÷ nouveaux joueurs venus des pubs, sur les jours déjà publiés.',
+  ],
   pub: [
     'Publicités',
     'Ce que tes pubs ont coûté et ce qu’elles ont ramené.',

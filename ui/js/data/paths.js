@@ -1,8 +1,8 @@
 // Par où arrivent les joueurs, jour par jour, et qui de l'accueil ou des pubs en amène le plus.
 import { DAY, dayOf } from '../core/format.js';
 
-const HOME = /^homerec|recommend/i,
-  ADS = /sponsor|^ads?$|search_?ads?$/i;
+const HOME = /^homerec|recommend/i;
+export const ADS = /sponsor|^ads?$|search_?ads?$/i;
 
 // Roblox n'écrit pas les jours à zéro : on les remet, jusqu'au dernier jour publié. from et to en millisecondes.
 export function filled(p, from, to, step = DAY) {

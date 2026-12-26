@@ -34,6 +34,7 @@ import {
 } from './courbes.js';
 import { liveMedian, serverTable } from './direct.js';
 import { SIGNALS, signalOf } from './details.js';
+import { noteDetail, feedNote } from './potentiel.js';
 
 // ---------- De quoi parle la fenêtre ----------
 // { name, icon, color, help, fmt, axis, spans, first, cuts, page, type }
@@ -149,6 +150,7 @@ export function feed() {
     for (const x of me().games) need(x.universeId, keys, 1);
     return;
   }
+  if (w.k === 'note') return feedNote(w.id);
   const p = plan(w),
     span = spanOf(w, p),
     key = keyOf(p, span, cutOf(w, p, span));
@@ -372,7 +374,37 @@ function headline(g, w, p) {
   };
 }
 
+// Le cadre commun à toutes les fenêtres : en-tête, bouton Fermer, contenu.
+const frame = (p, cls, sub, body) =>
+  h(
+    'div',
+    {
+      class: 'winveil',
+      key: 'win',
+      onclick: (e) => {
+        if (e.target.classList.contains('winveil')) closeWin();
+      },
+    },
+    h(
+      'section',
+      { class: 'win' + cls, role: 'dialog', 'aria-modal': 'true', 'aria-label': p.name, tabindex: '-1' },
+      h('div', { class: 'grab' }),
+      h(
+        'header',
+        null,
+        h('span', { class: 'ci', style: `color:${p.color}` }, icon(p.icon, 20)),
+        h('div', { class: 'ct' }, h('h2', null, p.name, help(p.help)), sub ? h('p', null, sub) : null),
+        h('button', { class: 'ib', type: 'button', 'aria-label': 'Fermer', onclick: closeWin }, icon('close', 20)),
+      ),
+      h('div', { class: 'wbody' }, body),
+    ),
+  );
 export function fenetre() {
+  if (S.win.k === 'note') {
+    const g = G(S.win.id),
+      x = noteDetail(g, S.win);
+    return frame({ name: 'Potentiel', icon: 'gauge', color: 'var(--acc2)', help: 'note' }, x.cls, x.sub || '', x.body);
+  }
   const w = S.win,
     g = G(w.id),
     p = plan(w),
@@ -387,109 +419,85 @@ export function fenetre() {
       redraw();
     },
     what = HELP[p.help];
-  return h(
-    'div',
-    {
-      class: 'winveil',
-      key: 'win',
-      onclick: (e) => {
-        if (e.target.classList.contains('winveil')) closeWin();
-      },
-    },
-    h(
-      'section',
-      { class: 'win' + (top.r ? ` lv${top.r.lv.id}` : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': p.name, tabindex: '-1' },
-      h('div', { class: 'grab' }),
-      h(
-        'header',
-        null,
-        h('span', { class: 'ci', style: `color:${p.color}` }, icon(p.icon, 20)),
-        h('div', { class: 'ct' }, h('h2', null, p.name, help(p.help)), what ? h('p', null, what[1]) : null),
-        h('button', { class: 'ib', type: 'button', 'aria-label': 'Fermer', onclick: closeWin }, icon('close', 20)),
-      ),
-      h(
-        'div',
-        { class: 'wbody' },
-        top.v !== undefined
-          ? h(
-              'div',
-              { class: 'wtop' },
-              h(
+  return frame(p, top.r ? ` lv${top.r.lv.id}` : '', what ? what[1] : '', [
+    top.v !== undefined
+      ? h(
+          'div',
+          { class: 'wtop' },
+          h(
+            'div',
+            null,
+            h('div', { class: 'tv' }, h('b', { class: top.v == null ? 'none' : '' }, num(top.v, top.fmt || p.fmt, top.live)), top.tag || null),
+            top.note ? h('div', { class: 'td' }, top.note) : null,
+          ),
+          top.r
+            ? h(
                 'div',
-                null,
-                h('div', { class: 'tv' }, h('b', { class: top.v == null ? 'none' : '' }, num(top.v, top.fmt || p.fmt, top.live)), top.tag || null),
-                top.note ? h('div', { class: 'td' }, top.note) : null,
-              ),
-              top.r
-                ? h(
-                    'div',
-                    { class: 'wrank' },
-                    mark(top.r, top.est != null ? `À ce rythme : ${top.r.lv.text.charAt(0).toLowerCase()}${top.r.lv.text.slice(1)}` : null),
-                    gauge(top.r, p.fmt),
-                    h('p', { class: 'note' }, `${phrase(top.r)} ${toNext(top.r, p.fmt, p.points || ['d1', 'd7', 'cvr', 'ptr'].includes(p.base))}.`),
-                  )
-                : null,
-            )
-          : null,
-        p.spans.length > 1 || cuts.length
-          ? h(
-              'div',
-              { class: 'wctl' },
-              p.spans.length > 1
-                ? seg(
-                    span,
-                    p.spans.map((x) => [x, SPAN[x].name]),
-                    (v) => set({ span: v }),
-                    'Période',
-                  )
-                : null,
-              cuts.length
-                ? h(
-                    'div',
-                    { class: 'chips', role: 'group', 'aria-label': 'Filtre' },
-                    [['', p.type === 'live' && p.base === 'fps' ? 'Serveurs' : 'Tout'], ...cuts.map((c) => [c, cutName(c)])].map(([c, t]) =>
-                      h(
-                        'button',
-                        {
-                          type: 'button',
-                          key: c || 'tout',
-                          class: c === cut ? 'on' : '',
-                          'aria-pressed': String(c === cut),
-                          onclick: () => set({ cut: c }),
-                        },
-                        t,
-                      ),
-                    ),
-                  )
-                : null,
-            )
-          : null,
-        b.wait
-          ? skeleton(1, 'tall')
-          : b.err
-            ? empty('alert', 'Pas disponible', b.err)
-            : b.empty
-              ? empty('info', 'Pas de donnée sur cette période', b.text || 'Essaie une période plus longue.')
-              : b.node && h('div', { class: 'wchart', key: `${w.k}/${span}/${cut}` }, b.node), // une période ou un filtre = un nouveau tracé
-        b.note ? h('p', { class: 'note' }, b.note) : null,
-        b.stats && b.stats.length
-          ? h(
-              'div',
-              { class: 'wstats' },
-              b.stats.map(([a, v, s]) => h('div', { class: 'fig', key: a }, h('small', null, a), h('b', null, v), s ? h('small', null, s) : null)),
-            )
-          : null,
-        b.parts || null,
-        p.page && S.page !== p.page && S.view === 'jeu'
-          ? h(
-              'div',
-              { class: 'btns' },
-              btn(`Ouvrir l’écran ${PAGE[p.page]}`, () => (closeWin(), openPage(p.page)), { kind: 'ghost', icon: 'go' }),
-            )
-          : null,
-      ),
-    ),
-  );
+                { class: 'wrank' },
+                mark(top.r, top.est != null ? `À ce rythme : ${top.r.lv.text.charAt(0).toLowerCase()}${top.r.lv.text.slice(1)}` : null),
+                gauge(top.r, p.fmt),
+                h('p', { class: 'note' }, `${phrase(top.r)} ${toNext(top.r, p.fmt, p.points || ['d1', 'd7', 'cvr', 'ptr'].includes(p.base))}.`),
+              )
+            : null,
+        )
+      : null,
+    p.spans.length > 1 || cuts.length
+      ? h(
+          'div',
+          { class: 'wctl' },
+          p.spans.length > 1
+            ? seg(
+                span,
+                p.spans.map((x) => [x, SPAN[x].name]),
+                (v) => set({ span: v }),
+                'Période',
+              )
+            : null,
+          cuts.length
+            ? h(
+                'div',
+                { class: 'chips', role: 'group', 'aria-label': 'Filtre' },
+                [['', p.type === 'live' && p.base === 'fps' ? 'Serveurs' : 'Tout'], ...cuts.map((c) => [c, cutName(c)])].map(([c, t]) =>
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      key: c || 'tout',
+                      class: c === cut ? 'on' : '',
+                      'aria-pressed': String(c === cut),
+                      onclick: () => set({ cut: c }),
+                    },
+                    t,
+                  ),
+                ),
+              )
+            : null,
+        )
+      : null,
+    b.wait
+      ? skeleton(1, 'tall')
+      : b.err
+        ? empty('alert', 'Pas disponible', b.err)
+        : b.empty
+          ? empty('info', 'Pas de donnée sur cette période', b.text || 'Essaie une période plus longue.')
+          : b.node && h('div', { class: 'wchart', key: `${w.k}/${span}/${cut}` }, b.node), // une période ou un filtre = un nouveau tracé
+    b.note ? h('p', { class: 'note' }, b.note) : null,
+    b.stats && b.stats.length
+      ? h(
+          'div',
+          { class: 'wstats' },
+          b.stats.map(([a, v, s]) => h('div', { class: 'fig', key: a }, h('small', null, a), h('b', null, v), s ? h('small', null, s) : null)),
+        )
+      : null,
+    b.parts || null,
+    p.page && S.page !== p.page && S.view === 'jeu'
+      ? h(
+          'div',
+          { class: 'btns' },
+          btn(`Ouvrir l’écran ${PAGE[p.page]}`, () => (closeWin(), openPage(p.page)), { kind: 'ghost', icon: 'go' }),
+        )
+      : null,
+  ]);
 }
 const PAGE = {
   joueurs: 'Joueurs',
@@ -499,4 +507,5 @@ const PAGE = {
   funnels: 'Funnels',
   algo: 'Algorithme',
   avis: 'Avis',
+  pubs: 'Pubs',
 };

@@ -1,6 +1,6 @@
 # Mes Stats
 
-Les statistiques de tes jeux Roblox, sur Windows et Android : le direct, la journée calculée au fur et à mesure, les anciens jours, les funnels, et ta place face aux autres jeux, du rouge au vert foncé.
+Les statistiques de tes jeux Roblox, sur Windows et Android : une note de potentiel sur 100, le direct, la journée calculée au fur et à mesure, tes pubs miniature par miniature, les funnels, et ta place face aux autres jeux, du rouge au vert foncé.
 
 - **Télécharger** : [dernière version](https://github.com/MatMoving/mes-stats-roblox/releases/latest) · [page de téléchargement](https://matmoving.github.io/mes-stats-roblox/)
 - Aucun serveur, aucun compte en ligne : l'application lit tes chiffres directement chez Roblox, avec **ta** clé API.
@@ -11,21 +11,25 @@ Les statistiques de tes jeux Roblox, sur Windows et Android : le direct, la jour
 ## Démarrer
 
 1. Installe l'application et écris ton nom. C'est ton compte ; il reste sur ton appareil.
-2. Crée une clé API Roblox en lecture seule. L'application montre les cinq étapes ; en résumé :
-   - Creator Hub → « Tous les outils » → « Extensions API » → **Créer une clé API utilisateur** ;
-   - système `universe-analytics`, opération `read` (les statistiques) ;
-   - système `memory-stores`, lecture des « sorted maps » (le direct et le calcul de la journée) ;
-   - pas de restriction d'adresse IP ; copie la clé, Roblox ne la montre qu'une fois.
+2. Crée **ta** clé API Roblox, en lecture seule. Le bouton « Créer ma clé sur Roblox » ouvre la page des clés avec les trois droits déjà choisis ([le même lien ici](https://create.roblox.com/dashboard/credentials?prefill=1&scope=universe.analytics%3A*%3Aread&scope=memory-store.sorted-map%3A*%3Aread&scope=ad.campaign%3A*%3Aread)). Donne-lui un nom, touche « Créer », copie-la tout de suite : Roblox ne la montre qu'une fois. Pas de restriction d'adresse IP.
+
+   | Système | Droit à cocher | Ce qu'il donne |
+   |---|---|---|
+   | `universe-analytics` | `universe.analytics:read` | Les statistiques, et la place face aux autres jeux |
+   | `memory-stores` | `memory-store.sorted-map:read` | Le direct et le calcul de la journée. Pas `hash-map`, ni `flush`, ni `get` |
+   | `ad` | `ad.campaign:read` | Le nom, le budget et les miniatures des campagnes. Jamais `write` : il permet de créer des pubs avec ton argent |
+
+   Une clé qui a déjà d'autres droits marche aussi : l'application vérifie et nomme ce qui manque.
 3. Choisis tes jeux : l'application trouve toute seule ceux que ta clé peut lire (les tiens, et ceux des groupes où tu as un rôle). Tu peux aussi coller un lien.
 4. Relie ton jeu : l'écran « Relier mon jeu » donne un texte à coller à ton IA. Il installe le script [`roblox/MesStats.server.luau`](roblox/MesStats.server.luau), puis l'écran vérifie chaque maillon.
 
 ### À plusieurs sur un même jeu
 
-Le script est le même pour tous les jeux et s'installe **une seule fois par jeu**. Un collègue n'a besoin que de l'application, de sa propre clé API et d'un rôle dans le groupe qui donne accès aux statistiques : il voit le même direct. « Relier mon jeu » → « Inviter un collègue » donne le message à lui envoyer. Si le script est installé deux fois, une seule copie compte.
+Le script est le même pour tous les jeux et s'installe **une seule fois par jeu**. Un collègue n'a besoin que de l'application, d'une clé API **qu'il crée lui-même** et d'un rôle dans le groupe qui donne accès aux statistiques : il voit le même direct. Une clé ne se donne à personne, pas même à celui qui t'a passé l'application : elle reste sur l'appareil, et [Roblox interdit d'en demander une à quelqu'un d'autre](https://en.help.roblox.com/hc/en-us/articles/37924211313044-Creator-Third-Party-App-Policy). « Relier mon jeu » → « Inviter un collègue » donne le message à lui envoyer. Si le script est installé deux fois, une seule copie compte.
 
 ### Vérifier le script sans aucun joueur
 
-Un serveur déjà ouvert garde l'ancien code : après une publication, rien n'arrive tant qu'un nouveau serveur n'a pas démarré. « Relier mon jeu » → « Tester sans joueur » demande à Roblox de charger la dernière version du jeu à vide, et regarde si le script y est. Ce test est facultatif et demande un droit de plus sur la clé : système `luau-execution-sessions`, opération `write`. Ce droit permet de lancer du code dans le jeu ; ne l'ajoute que si tu veux ce test, et ne partage jamais la clé.
+Un serveur déjà ouvert garde l'ancien code : après une publication, rien n'arrive tant qu'un nouveau serveur n'a pas démarré. « Relier mon jeu » → « Tester sans joueur » demande à Roblox de charger la dernière version du jeu à vide, et regarde si le script y est. Ce test est facultatif et demande un droit de plus sur la clé : `universe.place.luau-execution-session:write`, dans le système `luau-execution-sessions`. Ce droit permet de lancer du code dans le jeu ; ne l'ajoute que si tu veux ce test, et ne partage jamais la clé.
 
 ### Le même compte sur ton téléphone et ton PC
 
@@ -44,12 +48,37 @@ Chez Roblox, une journée va de minuit à minuit UTC : elle se termine à 1 h du
 - Le script compte dans la mémoire du jeu (MemoryStore) : joueurs différents, nouveaux, durée de chaque session, retours, acheteurs. Les totaux y restent 16 jours et la courbe de la journée 3 jours. Le comptage continue quand l'application est fermée et le PC éteint.
 - **Rétention J1** = nouveaux du jour revenus le lendemain ÷ nouveaux du jour. **Temps de jeu** = temps total ÷ joueurs du jour. **Session médiane** = la durée du milieu.
 - Une moyenne sur plusieurs jours est pesée : un jour à 1 000 joueurs compte dix fois plus qu'un jour à 100.
-- La place parmi les autres jeux vient des repères de Roblox pour ton genre (le milieu et le meilleur dixième, jour par jour). Elle est estimée entre les deux et marquée « environ », sauf quand Roblox donne une place qui va avec ses propres repères. L'étiquette, la couleur, la barre et la phrase viennent du même calcul.
+- La place parmi les autres jeux vient des repères de Roblox pour ton genre (le milieu et le meilleur dixième, jour par jour). Elle est estimée avec une courbe en cloche qui passe par ces deux repères et marquée « environ », sauf quand Roblox donne une place qui va avec ses propres repères. Comparée à neuf places officielles, elle se trompe de 4 points en moyenne. L'étiquette, la couleur, la barre et la phrase viennent du même calcul.
 - **À ce rythme** : la rétention et le temps de jeu montent au fil de la journée. L'application estime où ils finiront d'après l'heure habituelle des retours les jours d'avant.
 - L'écran **Algorithme** suit ce que Roblox dit regarder pour l'accueil ([documentation](https://create.roblox.com/docs/discovery)) ; seuls les joueurs venus de l'accueil y comptent.
 - Dans l'application, chaque chiffre a un bouton « i » qui explique ce qu'il veut dire et comment il est obtenu.
 
 Le script et les calculs sont comparés à une simulation de plusieurs jours sur plusieurs serveurs, avec des pannes : voir [`tests/`](tests).
+
+## La note de potentiel
+
+Elle répond à une question : après quelques jours de pub, faut-il continuer, corriger ou arrêter ? C'est un calcul, pas une IA : les mêmes chiffres donnent toujours la même note.
+
+| Sujet | Points | Chiffres de Roblox ou du script |
+|---|---|---|
+| Temps de jeu | 25 | Minutes par joueur et par jour |
+| Retours | 25 | Rétention J1 (70 %) et J7 (30 %) |
+| Début de partie | 20 | Nouveaux partis avant 1 minute, joueurs de l'accueil d'abord |
+| Clics | 10 | Ceux qui lancent le jeu après l'avoir vu sur l'accueil |
+| Argent | 10 | Part d'acheteurs et Robux par acheteur |
+| Amis | 10 | Jours joués avec des amis |
+
+- Chaque sujet reçoit sa place parmi les jeux du même genre, de 0 à 100 ; la note est leur moyenne pesée. Un sujet sans assez de joueurs ne compte pas : ses points vont aux autres.
+- **Moins de 20** : Nul · **20** : Faible · **38** : Moyen · **50** : Des chances · **72** : Bon potentiel · **90** : Énorme potentiel.
+- Elle demande au moins 200 nouveaux joueurs, et ne bouge presque plus au-delà de 1 000. « Sûr à 90 % » : dans 90 cas sur 100, la décision serait la même avec un peu plus ou un peu moins de chance.
+- Les points sont un choix de l'application. Roblox publie la liste des signaux qu'il regarde ([documentation](https://create.roblox.com/docs/discovery)), pas leur poids. Une bonne note ne garantit donc pas le succès.
+- La niche (jeux voisins et leurs joueurs du moment) est affichée à part et ne change pas la note.
+
+## L'écran Pubs
+
+Dépenses, impressions, clics et CTR viennent des statistiques de Roblox, presque en direct ; les noms, budgets, états et images viennent du gestionnaire de pubs. Une miniature est dite « la meilleure » seulement si l'écart avec les autres ne peut pas être dû au hasard, à partir de 1 000 impressions. Les joueurs ramenés et leur prix arrivent le lendemain, avec les chiffres du jour.
+
+Roblox ne donne pas à une clé API les lectures, leur coût ni le temps de jeu de chaque campagne ou miniature : ces trois chiffres ne sont que dans son gestionnaire de pubs.
 
 ## Ce que l'application fait de tes données
 
@@ -59,7 +88,8 @@ Le script et les calculs sont comparés à une simulation de plusieurs jours sur
 
 ## Limites connues
 
-- L'API de statistiques de Roblox est en version bêta et accepte 30 questions par minute. Au tout premier chargement, il faut une à trois minutes pour tout recevoir ; ensuite les chiffres sont gardés sur l'appareil.
+- L'API de statistiques de Roblox est en version bêta et accepte 30 questions par minute. Au tout premier chargement, la note arrive en quelques secondes et le reste en une à trois minutes ; ensuite les chiffres sont gardés sur l'appareil.
+- La recherche de la niche utilise la recherche publique de Roblox, qui n'est pas documentée : si elle change, ce bloc disparaît et le reste continue.
 - Les messages écrits par les joueurs ne sont pas accessibles à une application : l'écran Avis ouvre la page de Roblox.
 - Roblox désactive une clé API restée 60 jours sans servir.
 - Android : sans clé de signature fixe (voir plus bas), une nouvelle version ne s'installe pas par-dessus l'ancienne. Il faut transférer son compte, désinstaller, réinstaller, puis l'importer.

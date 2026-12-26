@@ -61,6 +61,12 @@ export function showTip(title, lines, x, y, foot) {
 }
 addEventListener('scroll', hideTip, { passive: true, capture: true });
 
+// Une durée depuis le début d'une partie : « 30 s », « 4 min 30 ».
+const lasting = (ms) => {
+  const t = Math.round(ms / 1000);
+  return t < 60 ? `${t} s` : `${Math.floor(t / 60)} min${t % 60 ? ` ${String(t % 60).padStart(2, '0')}` : ''}`;
+};
+
 // ---------- Échelles ----------
 // Le haut de l'axe et ses graduations sont toujours des nombres ronds (en minutes entières pour les durées).
 const STEPS = [
@@ -131,6 +137,15 @@ function path(p) {
     d += `C${(p[i][0] + dx[i] / 3).toFixed(1)},${(p[i][1] + (t[i] * dx[i]) / 3).toFixed(1)} ${(p[i + 1][0] - dx[i] / 3).toFixed(1)},${(p[i + 1][1] - (t[i + 1] * dx[i]) / 3).toFixed(1)} ${p[i + 1][0].toFixed(1)},${p[i + 1][1].toFixed(1)}`;
   return d;
 }
+// Coupe un tracé là où il manque des données.
+function pieces(p, raw, gap) {
+  if (!gap || p.length < 2) return [p];
+  const out = [[p[0]]];
+  for (let i = 1; i < p.length; i++)
+    if (raw[i][0] - raw[i - 1][0] > gap) out.push([p[i]]);
+    else out[out.length - 1].push(p[i]);
+  return out;
+}
 function bar(x, y0, y1, w) {
   // barre arrondie du côté de la donnée
   const up = y1 <= y0,
@@ -160,6 +175,7 @@ let uid = 0;
    fmt : écriture d'une valeur    axis : écriture sur l'axe
    refs : [{ v, name }] lignes de repère      vs : [id, id de référence, texte] pour l'écart dans l'info-bulle
    pick : appelé avec l'abscisse d'un point cliqué à la souris       under : légende sous le graphique
+   gap : la ligne s'interrompt quand deux points sont plus éloignés que ça (un CTR n'existe pas les jours sans pub)
    hub : plusieurs courbes à comparer, comme sur le Creator Hub : valeurs affichées à côté des courbes, légende en dessous
      sel : abscisse mise en avant · flags : [{ x, text }] moments marqués · hide : { list, set } courbes masquées, à retenir */
 let busyChart = null; // le graphique qui montre ses valeurs : un seul à la fois
@@ -320,10 +336,17 @@ export function chart(o) {
           }
           const open = !q.ghost && p.length > 1 && (q.p[q.p.length - 1] || [])[2] === 'cours', // journée pas finie
             solid = open ? p.slice(0, -1) : p,
-            d = path(solid),
+            runs = pieces(solid, g.p.get(q.id), o.gap),
+            d = runs.map((r) => (r.length > 1 ? path(r) : `M${r[0][0].toFixed(1)},${r[0][1].toFixed(1)}h.01`)).join(''),
             z = solid[solid.length - 1];
           if (q.area !== false && !q.ghost && list.filter((x) => !x.ghost && !x.guide).length === 1)
-            kids.push(s('path', { d: `${d}L${z[0]},${Y(0)}L${solid[0][0]},${Y(0)}Z`, fill: q.color, opacity: 0.13 * Math.min(1, k * 1.4) }));
+            kids.push(
+              s('path', {
+                d: runs.map((r) => (r.length > 1 ? `${path(r)}L${r[r.length - 1][0]},${Y(0)}L${r[0][0]},${Y(0)}Z` : '')).join(''),
+                fill: q.color,
+                opacity: 0.13 * Math.min(1, k * 1.4),
+              }),
+            );
           kids.push(
             s('path', {
               d,
@@ -332,7 +355,7 @@ export function chart(o) {
               'vector-effect': 'non-scaling-stroke',
             }),
           );
-          if (open)
+          if (open && !(o.gap && g.p.get(q.id)[p.length - 1][0] - g.p.get(q.id)[p.length - 2][0] > o.gap))
             kids.push(s('path', { d: `M${z[0]},${z[1]}L${e[0]},${e[1]}`, class: 'ln op', stroke: q.color, 'vector-effect': 'non-scaling-stroke' }));
           const room = (w - l - r) / Math.max(1, (g.x[1] - g.x[0]) / ((p.length > 1 ? q.p[1][0] - q.p[0][0] : DAY) || DAY)); // place entre deux points
           if (o.hub) {
@@ -484,7 +507,14 @@ export function chart(o) {
       }
       const lw = legend.querySelector('.lw');
       if (lw && d != null)
-        lw.textContent = (o.x || 'day') === 'day' || o.x === 'week' ? msDay(d) : o.x === 'hour' ? `${new Date(d).getHours()} h` : clock(d);
+        lw.textContent =
+          (o.x || 'day') === 'day' || o.x === 'week'
+            ? msDay(d)
+            : o.x === 'hour'
+              ? `${new Date(d).getHours()} h`
+              : o.x === 'span'
+                ? `après ${lasting(d)}`
+                : clock(d);
     }
     function light(q) {
       if (hot === q) return hoverX != null && hover();
@@ -622,7 +652,7 @@ export function chart(o) {
       if (table) {
         const xs = [...new Set(o.series.flatMap((q) => q.p.map((p) => p[0])))].sort((a, b) => b - a).slice(0, 400),
           byDay = (o.x || 'day') === 'day' || o.x === 'week',
-          name = (x) => (byDay ? msDay(x) : clock(x));
+          name = (x) => (byDay ? msDay(x) : o.x === 'span' ? lasting(x) : clock(x));
         sheet.replaceChildren(
           h(
             'table',
@@ -633,7 +663,7 @@ export function chart(o) {
               h(
                 'tr',
                 null,
-                h('th', null, byDay ? 'Jour (UTC)' : 'Heure'),
+                h('th', null, byDay ? 'Jour (UTC)' : o.x === 'span' ? 'Après' : 'Heure'),
                 o.series.map((q) => h('th', null, q.name)),
               ),
             ),

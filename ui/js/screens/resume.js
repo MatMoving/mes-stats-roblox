@@ -27,10 +27,12 @@ import {
   left,
 } from '../core/format.js';
 import { pts, rows, has, last, oldDay, needDay } from '../data/roblox.js';
-import { dawn, kpi, kpiDay, val, span, curve, stretch, report, covered, comeback, lagOf, thin } from '../data/day.js';
-import { rank, judge, marks, markOf, factor, week7, level, phrase } from '../data/bench.js';
+import { kpiDay, val, span, curve, stretch, report, covered, comeback, lagOf, lastKnown, thin } from '../data/day.js';
+import { rank, judge, marks, markOf, factor, overDays, level, phrase } from '../data/bench.js';
 import { playersNow } from '../data/live.js';
+import { noteOf, freshDay, ready } from '../data/note.js';
 import { pathsCard } from './chemins.js';
+import { noteCard } from './potentiel.js';
 
 export const KEYS = {
   play: { name: 'Temps de jeu moyen', icon: 'timer', fmt: mins, page: 'joueurs', color: C.blue },
@@ -45,6 +47,12 @@ export const KEYS = {
     color: C.yellow,
   },
   ptr: { name: 'Clics depuis l’accueil', icon: 'megaphone', fmt: pct, page: 'arrivees', color: C.orange },
+};
+// Des dollars au centime, et plus fin quand c'est tout petit (0,015 $ par joueur).
+export const dollars = (v) => {
+  if (typeof v !== 'number' || !isFinite(v)) return '—';
+  const whole = v >= 1000 || Number.isInteger(v);
+  return `${nf(whole ? 0 : v > 0 && v < 0.1 ? 3 : 2, whole ? 0 : 2).format(v)} $`;
 };
 export const MORE = {
   dau: { name: 'Joueurs du jour', icon: 'joueurs', fmt: short, color: C.blue },
@@ -61,27 +69,24 @@ export const MORE = {
   ret: { name: 'Joueurs qui reviennent', icon: 'retention', fmt: short, color: C.violet },
   mau: { name: 'Joueurs du mois', icon: 'day', fmt: short, color: C.blue },
   stick: { name: 'Fidélité', icon: 'heart', fmt: pct, color: C.aqua },
+  adUsd: { name: 'Dépensé en pub', icon: 'wallet', fmt: dollars, color: C.orange, page: 'pubs' },
+  adVue: { name: 'Impressions des pubs', icon: 'eye', fmt: short, color: C.blue, page: 'pubs' },
+  adClic: { name: 'Clics sur les pubs', icon: 'click', fmt: short, color: C.aqua, page: 'pubs' },
+  adCtr: { name: 'CTR des pubs', icon: 'percent', fmt: pct, color: C.violet, page: 'pubs' },
+  adNew: { name: 'Joueurs venus des pubs', icon: 'spark', fmt: short, color: C.green, page: 'pubs' },
+  adCpn: { name: 'Prix d’un nouveau joueur', icon: 'receipt', fmt: dollars, color: C.magenta, page: 'pubs' },
 };
 export const infoOf = (k) => KEYS[k] || MORE[k];
 export const BEFORE = { 7: 'vs les 7 jours d’avant', 30: 'vs les 30 jours d’avant', 60: 'vs les 60 jours d’avant' };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // ---------- Un chiffre ----------
-// P = 1 : un jour précis (d) ; 7 ou 30 : les dernières journées finies. Sur 7 jours, la moyenne publiée par Roblox passe devant la nôtre.
-export function figure(g, k, P, d) {
-  if (P === 1) return kpiDay(g, k, d ?? dayShown(g));
-  const x = kpi(g, k, P),
-    w = P === 7 ? week7(g, k) : null;
-  return w && x.v != null && x.src !== 'appli' && !x.app ? { ...x, v: w.v, src: 'roblox' } : x;
-}
+// P = 1 : un jour précis (d) ; 7 ou 30 : les dernières journées finies.
+export const figure = (g, k, P, d) => (P === 1 ? kpiDay(g, k, d ?? dayShown(g)) : overDays(g, k, P));
 export const placeOf = (g, k, x) => (x.v == null || x.wait ? null : rank(g, k, x, x.n >= 7));
 // Le jour affiché : celui qu'on a choisi, sinon aujourd'hui si le script compte, sinon la dernière journée connue.
 export function dayShown(g) {
-  const t = today();
-  if (S.day != null) return Math.min(t, S.day);
-  if (g.days[t]) return t;
-  for (let d = t - 1; d > t - 14; d--) if (val(g, 'dau', d).v != null) return d;
-  return t - 1;
+  return S.day != null ? Math.min(today(), S.day) : freshDay(g);
 }
 // Quels jours ce chiffre couvre-t-il ?
 export function when(g, k, x, P) {
@@ -212,14 +217,17 @@ export function moreTile(g, k, P, o = {}) {
 }
 
 // ---------- La semaine, jour par jour ----------
-// La couleur d'un jour : la moyenne des places de ses chiffres clés.
+// La couleur d'un jour : sa note de potentiel ; à défaut, la moyenne des places de ses chiffres clés.
 export function dayScore(g, d) {
+  const x = ready(g).ok ? noteOf(g, d) : { p: null };
+  if (x.p != null) return { p: x.p, lv: x.lv, text: `Potentiel : ${x.p} sur 100` };
   const list = Object.keys(KEYS)
     .map((k) => placeOf(g, k, kpiDay(g, k, d)))
     .filter(Boolean);
   if (!list.length) return null;
-  const p = list.reduce((a, r) => a + r.p, 0) / list.length;
-  return { p, lv: level(p), good: list.filter((r) => r.good).length, n: list.length };
+  const p = list.reduce((a, r) => a + r.p, 0) / list.length,
+    good = list.filter((r) => r.good).length;
+  return { p, lv: level(p), text: `${good} chiffre${good > 1 ? 's' : ''} sur ${list.length} au-dessus de 50 %` };
 }
 const weekEnd = (g) => {
   const t = today(),
@@ -254,8 +262,8 @@ export function weekStrip(g) {
         key: d,
         class: `wd${d === on ? ' on' : ''}${now ? ' now' : ''}${s ? ` lv${s.lv.id}` : ''}${any ? '' : ' none'}`,
         'aria-pressed': String(d === on),
-        'aria-label': `${dayLong(d)}${s ? `, ${s.good} chiffres sur ${s.n} au-dessus de 50 %` : ''}`,
-        title: s ? `${s.good} chiffre${s.good > 1 ? 's' : ''} sur ${s.n} au-dessus de 50 %` : null,
+        'aria-label': `${dayLong(d)}${s ? `, ${s.text}` : ''}`,
+        title: s ? s.text : null,
         style: `--h:${s ? Math.max(12, Math.round(s.p)) : 0}%`,
         onclick: () => pickDay(d),
       },
@@ -643,9 +651,6 @@ export function resume(g, game) {
     d = dayShown(g),
     live = P === 1 && d >= t,
     k6 = Object.keys(KEYS).filter((k) => !live || k !== 'ptr'),
-    all = k6.map((k) => ({ k, r: placeOf(g, k, figure(g, k, P, d)) })),
-    ranks = all.filter((q) => q.r),
-    good = ranks.filter((q) => q.r.good).length,
     now = playersNow(g),
     rep = report(g, d),
     at = g.days[t] && g.days[t].t1 * 1000;
@@ -694,34 +699,7 @@ export function resume(g, game) {
       ),
     ),
     P === 1 ? weekStrip(g) : null,
-    ranks.length
-      ? h(
-          'div',
-          { class: 'banner score', key: 'score' },
-          icon(good * 2 >= ranks.length ? 'trophy' : 'gauge', 20),
-          h(
-            'div',
-            null,
-            h('b', null, `${good} chiffre${good > 1 ? 's' : ''} sur ${ranks.length} au-dessus de 50\u00a0%`),
-            h(
-              'p',
-              null,
-              live && dawn()
-                ? 'Début de journée : ces premiers chiffres vont encore beaucoup bouger.'
-                : good === ranks.length
-                  ? 'Ton jeu fait mieux que la moitié des jeux du même genre partout.'
-                  : `À travailler en premier : ${ranks
-                      .filter((q) => !q.r.good)
-                      .sort((a, b) => a.r.p - b.r.p)
-                      .slice(0, 2)
-                      .map((q) => KEYS[q.k].name.charAt(0).toLowerCase() + KEYS[q.k].name.slice(1))
-                      .join(' et ')}.`,
-            ),
-          ),
-          dots6(all),
-          help('bench'),
-        )
-      : null,
+    noteCard(g, game, P === 1 ? d : (lastKnown(g, 'dau') ?? t - 1), P === 1 ? 0 : P),
     live && !g.days[t]
       ? h(
           'div',

@@ -19,6 +19,7 @@ export const PAGES = [
   { id: 'funnels', name: 'Funnels', icon: 'funnels' },
   { id: 'ventes', name: 'Ventes', icon: 'ventes' },
   { id: 'arrivees', name: 'Arrivées', icon: 'arrivees' },
+  { id: 'pubs', name: 'Pubs', icon: 'megaphone' },
   { id: 'algo', name: 'Algorithme', icon: 'algo' },
   { id: 'avis', name: 'Avis', icon: 'avis' },
 ];

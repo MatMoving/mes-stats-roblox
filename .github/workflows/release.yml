@@ -70,7 +70,7 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           New-Item -ItemType Directory -Force photos | Out-Null
           $exe = Get-ChildItem src-tauri\target\release\*.exe | Select-Object -First 1
-          foreach ($ecran in 'resume', 'direct') {
+          foreach ($ecran in 'resume', 'pubs') {
             $env:MES_STATS_DEMO = $ecran
             $p = Start-Process -FilePath $exe.FullName -PassThru
             Start-Sleep -Seconds 14

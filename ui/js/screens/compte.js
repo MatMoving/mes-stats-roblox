@@ -1,27 +1,28 @@
-// Compte : bienvenue, clé API (avec le guide illustré), ajout de jeux, transfert vers un autre appareil.
+// Compte : bienvenue, ajout de jeux, transfert vers un autre appareil. La clé API a son propre écran (cle.js).
 import { h } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 import { card, btn, copyBtn, sureBtn, tag, toast, toggle, empty } from '../ui/parts.js';
 import { S, redraw, go, back, start } from '../core/nav.js';
-import { APP, KEYS_URL, openLink } from '../core/bridge.js';
-import { db, me, addProfile, removeProfile, saveDb, exportCode, importCode, hasCrypto, removeGame } from '../core/store.js';
-import { G, forget, findGames, discover, whoIs, testKey, need, NEEDS, publicInfo } from '../data/roblox.js';
+import { APP } from '../core/bridge.js';
+import { db, me, addProfile, saveDb, exportCode, importCode, hasCrypto, removeGame } from '../core/store.js';
+import { forget, findGames, discover, whoIs, testKey, need, NEEDS, publicInfo } from '../data/roblox.js';
 import { int, short, dayName, dayOf, DAY } from '../core/format.js';
 import { gameIcon } from './jeux.js';
 import { enter, startDemo } from '../main.js';
 
-const say = (text, kind) => {
+export const say = (text, kind) => {
   S.form.msg = { text, kind };
   redraw();
 };
-const message = () => h('div', { class: 'msg ' + ((S.form.msg && S.form.msg.kind) || ''), role: 'status' }, (S.form.msg && S.form.msg.text) || '');
-const trail = (n) =>
+export const message = () =>
+  h('div', { class: 'msg ' + ((S.form.msg && S.form.msg.kind) || ''), role: 'status' }, (S.form.msg && S.form.msg.text) || '');
+export const trail = (n) =>
   h(
     'div',
     { class: 'trail' },
     ['Ton nom', 'Ta clé', 'Tes jeux'].map((t, i) => h('span', { class: i === n ? 'now' : '' }, h('b', null, i < n ? icon('check', 12) : i + 1), t)),
   );
-const backRow = (label = 'Retour') =>
+export const backRow = (label = 'Retour') =>
   h('div', { class: 'btns', style: 'margin-top:16px', key: 'back' }, btn(label, back, { kind: 'ghost', icon: 'back' }));
 
 // ---------- Bienvenue ----------
@@ -78,165 +79,10 @@ export function welcome() {
   ];
 }
 
-// ---------- Clé API ----------
-// Schémas simplifiés de la page de Roblox (ce ne sont pas des captures d'écran).
-const shot = (...rows) =>
-  h(
-    'div',
-    { class: 'shot', 'aria-hidden': 'true' },
-    h('div', { class: 'shotbar' }, h('i'), h('i'), h('i'), h('span', null, 'create.roblox.com')),
-    h('div', { class: 'shotbody' }, rows),
-  );
-const sTitle = (n, t) => h('div', { class: 'stitle' }, n ? h('b', null, n) : null, t),
-  sRow = (a, b) => h('div', { class: 'srow' + (a ? '' : ' center') }, a ? h('span', null, a) : null, b),
-  sBtn = (t, hl, dim) => h('span', { class: 'sbtn' + (hl ? ' hl' : '') + (dim ? ' dim' : '') }, t),
-  sField = (t, hl) => h('span', { class: 'sfield' + (hl ? ' hl' : '') }, t);
-const guide = () => {
-  const step = (n, title, text, drawing) =>
-    card(
-      {
-        key: 'g' + n,
-        title: h('span', { style: 'display:flex;gap:10px;align-items:center' }, h('i', { class: 'stepn', style: 'font-style:normal' }, n), title),
-      },
-      h('p', { class: 'note' }, text),
-      drawing,
-    );
-  return [
-    step(
-      1,
-      'Ouvre la page des clés API',
-      ['Choisis ', h('b', null, 'Créer une clé API utilisateur'), ' : elle lit aussi les jeux de ton groupe.'],
-      shot(sTitle('', 'Clés API'), sRow('', [sBtn('Créer une clé API utilisateur', true), sBtn('Créer une clé API de groupe', false, true)])),
-    ),
-    step(
-      2,
-      'Donne-lui un nom',
-      'N’importe lequel, par exemple « Mes Stats ».',
-      shot(sTitle('1', 'Informations générales'), sRow('Nom', sField('Mes Stats', true))),
-    ),
-    step(
-      3,
-      'Autorise les statistiques',
-      ['Dans « Sélectionner le système API », choisis ', h('code', null, 'universe-analytics'), ' puis l’opération ', h('code', null, 'read'), '.'],
-      shot(sTitle('2', 'Autorisations d’accès'), sRow('Système API', sField('universe-analytics', true)), sRow('Opération', sField('read  ✓', true))),
-    ),
-    step(
-      4,
-      'Autorise le direct',
-      [
-        'Ajoute un deuxième système : ',
-        h('code', null, 'memory-stores'),
-        ', avec l’opération de lecture ',
-        h('code', null, 'read'),
-        ' des « sorted maps ». C’est ce qui donne les joueurs en direct et le calcul de la journée.',
-      ],
-      shot(
-        sTitle('2', 'Autorisations d’accès'),
-        sRow('Système API', sField('memory-stores', true)),
-        sRow('Opération', sField('sorted map : read  ✓', true)),
-      ),
-    ),
-    step(
-      5,
-      'Crée la clé et copie-la',
-      'N’active pas « Restreindre les adresses IP » : ton téléphone en change souvent. Clique sur « Créer » : Roblox affiche la clé une seule fois, copie-la tout de suite.',
-      shot(sRow('', sBtn('Créer', true)), sRow('Ta clé', sField('••••••••••••••••••', true))),
-    ),
-  ];
-};
-export function key() {
-  const p = me(),
-    f = S.form,
-    save = () => {
-      const k = (f.key || '').trim();
-      if (k.length < 20) return say('Cette clé est trop courte : colle la clé entière.', 'err');
-      p.key = k;
-      p.rbx = null;
-      saveDb();
-      seek(p);
-      for (const g of p.games) {
-        G(g.universeId).auth = 0;
-        G(g.universeId).live = null;
-      }
-      toast('Clé enregistrée');
-      return S.wizard || !p.games.length ? go('add') : back();
-    };
-  return [
-    S.wizard ? h('div', { class: 'rise', style: 'display:grid;justify-items:center;margin-bottom:20px' }, trail(1)) : null,
-    h(
-      'div',
-      { class: 'ph' },
-      h(
-        'div',
-        null,
-        h('h1', null, p.key ? 'Changer la clé API' : 'Ta clé API Roblox'),
-        h('p', null, 'Une clé que tu crées toi-même, en lecture seule. Elle reste sur cet appareil et n’est envoyée qu’à Roblox.'),
-      ),
-    ),
-    card(
-      { key: 'k', icon: 'key', title: 'Colle ta clé ici' },
-      h(
-        'div',
-        { class: 'field stack' },
-        h('input', {
-          type: f.see ? 'text' : 'password',
-          placeholder: 'Ta clé API',
-          'aria-label': 'Clé API Roblox',
-          autocomplete: 'off',
-          autocapitalize: 'off',
-          spellcheck: 'false',
-          value: f.key || '',
-          oninput: (e) => {
-            f.key = e.target.value;
-          },
-          onkeydown: (e) => {
-            if (e.key === 'Enter') save();
-          },
-        }),
-        btn(
-          f.see ? 'Masquer' : 'Afficher',
-          () => {
-            f.see = !f.see;
-            redraw();
-          },
-          { kind: 'ghost', icon: f.see ? 'hide' : 'eye' },
-        ),
-      ),
-      h(
-        'div',
-        { class: 'btns' },
-        btn('Enregistrer la clé', save),
-        btn('Ouvrir la page des clés', () => openLink(KEYS_URL), { kind: 'ghost', icon: 'out' }),
-      ),
-      message(),
-    ),
-    h('div', { class: 'st', key: 'st' }, 'Pas encore de clé ? Cinq étapes, deux minutes'),
-    h('div', { class: 'cols', key: 'g' }, guide()),
-    h(
-      'p',
-      { class: 'note', style: 'margin-top:14px' },
-      'Schémas simplifiés : la vraie page de Roblox a les mêmes boutons, avec plus de détails autour.',
-    ),
-    S.wizard
-      ? db.profiles.length > 1
-        ? h(
-            'div',
-            { class: 'btns', style: 'margin-top:14px' },
-            sureBtn('Annuler ce nouveau compte', () => {
-              removeProfile(p.id);
-              S.wizard = false;
-              enter();
-            }),
-          )
-        : null
-      : backRow(),
-  ];
-}
-
 // ---------- Mes jeux ----------
 // La clé suffit : Roblox dit à qui elle est, l'appli en déduit les jeux qu'elle peut lire.
 const mine = { key: '', at: 0, busy: false, err: '', games: [], closed: 0 };
-async function seek(p) {
+export async function seek(p) {
   if (mine.busy || !p || !p.key) return;
   Object.assign(mine, { key: p.key, busy: true, err: '', games: mine.key === p.key ? mine.games : [] });
   redraw();
@@ -262,7 +108,7 @@ async function seek(p) {
 }
 // Au démarrage, une fois par jour : à qui est la clé, et jusqu'à quand elle marche.
 export async function greet(p) {
-  if (!p || !p.key || (p.rbx && p.keyInfo && Date.now() - (p.keyInfo.at || 0) < DAY)) return;
+  if (!p || !p.key || (p.rbx && p.keyInfo && p.keyInfo.scopes && Date.now() - (p.keyInfo.at || 0) < DAY)) return;
   try {
     const r = await whoIs(p.key);
     if (r.user) p.rbx = r.user;
@@ -311,7 +157,7 @@ const verdict = (t) =>
             t.status === 401
               ? 'Roblox refuse la clé : elle est mal copiée, supprimée ou expirée'
               : t.status === 403
-                ? 'La clé n’a pas accès à ce jeu : vérifie « universe-analytics » en « read » et tes droits sur le jeu'
+                ? 'La clé n’a pas accès à ce jeu : il faut le droit « universe.analytics:read » et un rôle dans le groupe'
                 : t.status === -1
                   ? 'Ajoute d’abord ta clé API'
                   : t.status

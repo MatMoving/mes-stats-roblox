@@ -120,6 +120,11 @@ export const age = (ms, before = '') => (ms ? ticking(() => before + since(ms)) 
 // L'étiquette d'un repère : son texte et sa couleur viennent du même calcul que la barre.
 export const mark = (r, text) => h('span', { class: `tag lvt lv${r.lv.id}` }, icon(r.lv.icon, 13), text || r.lv.text);
 export const tag = (text, kind = '', ic) => h('span', { class: 'tag ' + kind }, ic ? icon(ic, 13) : null, text);
+// Un texte avec des mots importants : « **23 %** partent avant 1 minute ».
+export const rich = (t) =>
+  String(t)
+    .split('**')
+    .map((x, i) => (i % 2 ? h('b', null, x) : x));
 // Écart avec la période d'avant. `bad` : une hausse est une mauvaise nouvelle ; `neutral` : ni l'un ni l'autre.
 export function delta(now, prev, label, o = {}) {
   if (now == null || prev == null || !isFinite(now) || !isFinite(prev) || (!prev && !now)) return null;

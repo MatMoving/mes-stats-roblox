@@ -19,7 +19,7 @@ const invite = (name) =>
   `Pour voir les statistiques de « ${name} » en direct :
 
 1. Installe Mes Stats (Windows ou Android) : https://github.com/${REPO}/releases/latest
-2. Crée ta propre clé API Roblox en lecture seule : l'appli montre les étapes. Ne m'envoie pas ta clé, et je ne t'envoie pas la mienne.
+2. Crée ta propre clé API Roblox : l'appli ouvre la bonne page, avec les droits de lecture déjà choisis. Garde ta clé pour toi : ne me l'envoie pas, et je ne t'envoie pas la mienne.
 3. Le jeu apparaît tout seul dans la liste, si ton rôle dans le groupe donne accès aux statistiques du jeu. S'il n'y est pas, demande-moi de vérifier ton rôle.
 
 Rien à installer dans le jeu : le script y est déjà, et il sert pour tout le monde.`;
@@ -70,7 +70,7 @@ function insideLine(g, line) {
     return line(
       'p',
       title,
-      'Ce test demande un droit de plus sur ta clé : système « luau-execution-sessions », opération « write ». Il permet de lancer du code dans ton jeu : donne-le seulement si tu veux ce test, et ne partage jamais cette clé.',
+      'Ce test demande un droit de plus sur ta clé : « universe.place.luau-execution-session:write », dans le système « luau-execution-sessions ». Il permet de lancer du code dans ton jeu : donne-le seulement si tu veux ce test, et ne partage jamais cette clé.',
       h(
         'div',
         { class: 'btns' },
@@ -144,16 +144,20 @@ export function links(g) {
     line(
       g.auth ? 'n' : has(g, 'dau') ? 'y' : 'p',
       'La clé lit les statistiques',
-      g.auth ? 'Roblox la refuse : vérifie le système « universe-analytics » avec « read ».' : has(g, 'dau') ? 'Roblox répond.' : 'Vérification…',
+      g.auth
+        ? 'Roblox la refuse : il lui manque le droit « universe.analytics:read » pour ce jeu.'
+        : has(g, 'dau')
+          ? 'Le droit « universe.analytics:read » est là.'
+          : 'Vérification…',
       g.auth ? btn('Revoir la clé', () => go('key'), { kind: 'ghost small' }) : null,
     ),
     line(
       mem,
       'La clé lit le direct',
       mem === 'n'
-        ? 'Il manque le système « memory-stores » avec l’opération de lecture. Ouvre ta clé sur Roblox, ajoute-le, enregistre.'
+        ? 'Il manque le droit « memory-store.sorted-map:read ». Sur Roblox, il est dans le système « memory-stores » : coche seulement celui avec « sorted-map ».'
         : mem === 'y'
-          ? 'Le droit « memory-stores » est bien là.'
+          ? 'Le droit « memory-store.sorted-map:read » est là.'
           : 'Vérification…',
       mem === 'n' ? btn('Voir comment faire', () => go('key'), { kind: 'ghost small' }) : null,
     ),
@@ -288,7 +292,7 @@ export function relier() {
       h(
         'p',
         { class: 'note' },
-        'Il lui faut sa clé API et un rôle dans le groupe qui donne accès aux statistiques. Le script, lui, n’est à mettre qu’une fois.',
+        'Il lui faut une clé API qu’il crée lui-même, et un rôle dans le groupe qui donne accès aux statistiques. Le script, lui, n’est à mettre qu’une fois.',
       ),
       h(
         'div',

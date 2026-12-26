@@ -46,7 +46,8 @@ async function askFunnel(key, id, value, days) {
     .map((x) => ({ id: x.id, name: x.n && x.n !== x.id ? x.n : `Étape ${x.id}`, v: x.p.reduce((a, q) => a + q[1], 0) }))
     .sort((a, b) => (parseFloat(a.id) || 0) - (parseFloat(b.id) || 0));
 }
-export function loadFunnels(id, days) {
+// first : seulement le funnel de la première partie (pour la note de potentiel).
+export function loadFunnels(id, days, first) {
   const p = me(),
     g = G(id);
   if (!p || !p.key || g.auth) return;
@@ -61,10 +62,11 @@ export function loadFunnels(id, days) {
     }).then(() => {
       keep(id);
       changed(id);
-      if (f.names.length) loadFunnels(id, days);
+      if (f.names.length) loadFunnels(id, days, first);
     });
   }
-  for (const { value } of f.names) {
+  const main = f.names.find((x) => /ONBOARDING/i.test(x.value)) || f.names[0];
+  for (const { value } of first ? [main].filter(Boolean) : f.names) {
     const tag = `${value}|${days}`,
       d = f.data[tag] || (f.data[tag] = { steps: [], rate: [] });
     if (Date.now() - Math.max(d.at || 0, d.try || 0) < (d.at ? DATA_EVERY : 2 * MIN)) continue;

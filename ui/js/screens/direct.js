@@ -31,7 +31,7 @@ const WHY = {
     'Le direct n’est pas encore branché',
     'Il manque le script MesStats dans ton jeu, ou aucun serveur n’a encore démarré avec. En attendant, les chiffres viennent de Roblox, avec quelques minutes de retard.',
   ],
-  droit: () => ['Ta clé ne peut pas lire le direct', 'Ajoute à ta clé API le système « memory-stores » avec l’opération de lecture.'],
+  droit: () => ['Ta clé ne peut pas lire le direct', 'Il lui manque le droit « memory-store.sorted-map:read ». L’appli te montre où le cocher.'],
   erreur: () => ['Roblox ne répond pas', 'Nouvel essai automatique dans quelques secondes.'],
 };
 export function liveState(g) {
@@ -54,7 +54,9 @@ export function liveState(g) {
         : h(
             'div',
             { class: 'btns' },
-            btn('Vérifier la liaison', () => go('relier'), { kind: 'small', icon: 'link' }),
+            s === 'droit'
+              ? btn('Voir les droits de ma clé', () => go('key'), { kind: 'small', icon: 'key', size: 15 })
+              : btn('Vérifier la liaison', () => go('relier'), { kind: 'small', icon: 'link' }),
           ),
     ),
   );

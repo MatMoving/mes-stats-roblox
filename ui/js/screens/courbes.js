@@ -45,9 +45,12 @@ const CUT = {
   ProductType: 'Type',
   RevenueSource: 'Type',
   CrashType: 'Cause',
+  CampaignId: 'Campagne',
+  AgeGroup: 'Âge',
 };
 const NEW = [{ dimension: 'IsNewUser', values: ['New'], operation: 'In' }],
-  WHO = ['Platform', 'Country', 'AgeGroupV2'];
+  WHO = ['Platform', 'Country', 'AgeGroupV2'],
+  PUB = ['CampaignId', 'Platform', 'AgeGroup', 'Gender'];
 export const DAILY = {
   dau: { m: 'DailyActiveUsers', cuts: ['IsNewUser', 'AcquisitionSource', ...WHO], sum: true },
   nw: { m: 'DailyActiveUsers', f: NEW, cuts: ['AcquisitionSource', ...WHO], sum: true },
@@ -67,7 +70,15 @@ export const DAILY = {
   stick: { m: 'DauMauStickiness', cuts: WHO },
   bounce: { cuts: [] },
   ret: { cuts: [], sum: true },
+  adUsd: { m: 'SponsoredAdsSpendUsd', cuts: PUB, sum: true, live: true },
+  adVue: { m: 'SponsoredAdsImpressions', cuts: PUB, sum: true, live: true },
+  adClic: { m: 'SponsoredAdsClicks', cuts: PUB, sum: true, live: true },
+  adCtr: { cuts: [] },
+  adNew: { cuts: [], sum: true },
+  adCpn: { cuts: [] },
 };
+// La question à Roblox dont dépend chaque chiffre, quand elle porte un autre nom.
+const BASE = { nw: 'nouv', ret: 'nouv', adCtr: 'adVue', adNew: 'srcNew', adCpn: 'srcNew' };
 export const LIVE = {
   ccu: {
     name: 'Joueurs en jeu',
@@ -129,7 +140,7 @@ export function ageName(id, name) {
     return /under|below|less|<|-$/i.test(t) ? `moins de ${n[0]} ans` : /over|plus|above|up|\+|>/i.test(t) ? `${n[0]} ans et plus` : `${n[0]} ans`;
   return /unknown|none/i.test(t) ? 'Âge inconnu' : t;
 }
-function named(dim, list) {
+export function named(dim, list, g) {
   if (KIND[dim]) return dress(KIND[dim], list);
   return list.map((x, i) => {
     const fresh = /^(new|true)$/i.test(x.id);
@@ -145,15 +156,17 @@ function named(dim, list) {
             ? country(x.id)
             : dim === 'PlaceVersion'
               ? `Version ${x.n || x.id}`
-              : dim === 'AgeGroupV2'
-                ? ageName(x.id, x.n)
-                : dim === 'Gender'
-                  ? /^m/i.test(x.id)
-                    ? 'Garçons'
-                    : /^f/i.test(x.id)
-                      ? 'Filles'
-                      : 'Non précisé'
-                  : x.n || x.id,
+              : dim === 'CampaignId'
+                ? ((g && g.ads && g.ads.list.find((c) => c.id === x.id)) || {}).name || `Campagne ${i + 1}`
+                : dim === 'AgeGroupV2' || dim === 'AgeGroup'
+                  ? ageName(x.id, x.n)
+                  : dim === 'Gender'
+                    ? /^m/i.test(x.id)
+                      ? 'Garçons'
+                      : /^f/i.test(x.id)
+                        ? 'Filles'
+                        : 'Non précisé'
+                    : x.n || x.id,
     };
   });
 }
@@ -194,6 +207,7 @@ export function keyOf(p, span, cut) {
       n: sp.n + 3 + (d.lag || 0), // la rétention J7 du dernier jour connu a déjà une semaine
       lag: d.lag || 0,
       by: cut,
+      ...(d.live ? { every: 10 * MIN } : {}),
       ...(d.f ? { f: d.f } : {}),
     });
   }
@@ -229,6 +243,7 @@ export function single(o) {
     live: o.live,
     tipX: o.tipX,
     foot: o.foot,
+    gap: o.gap,
     vs: old ? ['now', 'old', o.vs] : null,
     series: [
       { id: 'now', name: o.name, color: o.color, p: o.p, area: true },
@@ -247,6 +262,7 @@ function split(g, p, key, dim, from, to, o) {
     list = named(
       dim,
       rows(g, key).map((x) => ({ ...x, p: inside(x).map((y) => [y[0], y[1] * f]) })),
+      g,
     )
       .filter((x) => x.p.length)
       .map((x) => {
@@ -406,7 +422,7 @@ export function dailyBody(g, p, span, cut) {
   const now = stretch(g, k, t, sp.n),
     old = sp.n <= 30 ? stretch(g, k, t - sp.n, sp.n) : [],
     done = now.filter((x) => x.src !== 'cours');
-  if (!now.length) return has(g, k === 'nw' || k === 'ret' ? 'nouv' : k) || k === 'bounce' ? { empty: true } : { wait: true };
+  if (!now.length) return has(g, BASE[k] || k) || k === 'bounce' ? { empty: true } : { wait: true };
   return {
     node: single({
       ...p,
@@ -414,6 +430,7 @@ export function dailyBody(g, p, span, cut) {
       name: `${sp.n} derniers jours`,
       before: `Les ${sp.n} jours d’avant`,
       vs: 'par rapport à la période d’avant',
+      gap: k === 'adCtr' || k === 'adCpn' ? 1.5 * DAY : 0, // pas de pub ce jour-là : pas de ligne
       p: now.map((x) => [x.d * DAY, x.v, x.src]),
       old: old.map((x) => [(x.d + sp.n) * DAY, x.v]),
       guides: guidesOf(

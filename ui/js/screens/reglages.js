@@ -8,6 +8,7 @@ import { ago } from '../core/format.js';
 import { G, CAT, queue, has, last } from '../data/roblox.js';
 import { PAGES } from './shell.js';
 import { whoCard, keyLife } from './compte.js';
+import { RIGHTS, missing } from '../data/droits.js';
 import { request, pageShown, blockShown } from '../ui/request.js';
 import { enter, stopDemo, blocks } from '../main.js';
 
@@ -42,6 +43,10 @@ function diagnostic() {
       `Jeu ${x.universeId}`,
       `clé : ${g.auth || 'acceptée'} · direct : ${l ? `${l.state}${l.status ? ' ' + l.status : ''}, ${(l.list || []).length} serveur(s)` : 'pas lu'} · journées : ${Object.keys(g.days).length} (${g.daysStatus || '—'}) depuis ${g.since ? new Date(g.since).toISOString() : '—'}`,
       `public : ${g.info ? `${g.info.playing} joueur(s), ${ago(g.infoAt)}` : '—'} · repères : ${Object.values(g.cards).filter((c) => !c.none).length}`,
+    );
+    const a = g.ads;
+    out.push(
+      `pubs : ${a ? `${a.status ?? '—'}, ${(a.list || []).length} campagne(s), ${(a.list || []).reduce((n, c) => n + c.ads.length, 0)} miniature(s), ${Object.values(a.pics || {}).filter((q) => q.url).length} image(s)` : 'pas lues'} · droits : ${((p.keyInfo && p.keyInfo.scopes) || []).map((q) => `${q.n}:${q.o.join('+')}`).join(' ') || '—'}`,
     );
     for (const k of Object.keys(CAT)) {
       const q = g.q[k];
@@ -248,8 +253,20 @@ export function reglages() {
         whoCard(p),
         row(
           'Clé API',
-          btn(p.key ? 'Changer' : 'Ajouter', () => go('key'), { kind: 'ghost small' }),
-          p.key ? [`se termine par ${p.key.slice(-4)}`, keyLife(p)].filter(Boolean).join(' · ') : 'aucune',
+          btn(p.key ? 'Voir ses droits' : 'Ajouter', () => go('key'), { kind: 'ghost small' }),
+          p.key
+            ? [
+                `se termine par ${p.key.slice(-4)}`,
+                keyLife(p),
+                missing(p).length
+                  ? `il manque ${missing(p).length > 1 ? `${missing(p).length} droits` : 'un droit'} : ${missing(p)
+                      .map((r) => r.name.toLowerCase())
+                      .join(', ')}`
+                  : `${RIGHTS.length} droits sur ${RIGHTS.length}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : 'aucune',
         ),
         row(
           'Jeux suivis',

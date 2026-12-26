@@ -9,6 +9,8 @@ import {
   open,
   need,
   NEEDS,
+  NOTE,
+  ADVICE,
   onData,
   publicInfo,
   publicServers,
@@ -28,6 +30,7 @@ import { pollLive, isLive } from './data/live.js';
 import { pollDays, covered, SETTLE } from './data/day.js';
 import { loadCards, loadSignals } from './data/bench.js';
 import { loadEvents, loadFunnels } from './data/events.js';
+import { loadAds, loadPics, adNeeds, split } from './data/pubs.js';
 import { icon } from './ui/icons.js';
 import { btn, toast } from './ui/parts.js';
 import { prune, alive } from './ui/request.js';
@@ -36,13 +39,15 @@ import { jeux } from './screens/jeux.js';
 import { resume, dayShown, pickDay } from './screens/resume.js';
 import { direct } from './screens/direct.js';
 import { joueurs, retention, funnels, ventes, arrivees, algo, avis, extras } from './screens/details.js';
+import { CARDS, pubs, pubsExtras } from './screens/pubs.js';
 import { relier, testLink } from './screens/relier.js';
-import { welcome, key, add, transfer, importer, greet } from './screens/compte.js';
+import { key } from './screens/cle.js';
+import { welcome, add, transfer, importer, greet } from './screens/compte.js';
 import { reglages, checkUpdate } from './screens/reglages.js';
 import { fenetre, feed } from './screens/fenetre.js';
 
 const $ = (id) => document.getElementById(id);
-const GAME = { resume, direct, joueurs, retention, funnels, ventes, arrivees, algo, avis };
+const GAME = { resume, direct, joueurs, retention, funnels, ventes, arrivees, pubs, algo, avis };
 const VIEWS = { jeux, relier, welcome, key, add, transfer, import: importer, reglages };
 const BARE = new Set(['splash', 'nobridge', 'welcome', 'import']);
 
@@ -129,12 +134,13 @@ function notices() {
             null,
             g.auth === 401
               ? 'Elle est mal copiée, supprimée ou expirée (Roblox désactive une clé restée 60 jours sans servir).'
-              : 'Elle n’a pas le droit de lire les statistiques de ce jeu : il lui faut « universe-analytics » avec « read », et ton compte doit y avoir accès.',
+              : 'Il lui manque le droit « universe.analytics:read » pour ce jeu, ou ton rôle dans le groupe ne donne pas accès à ses statistiques.',
           ),
           h(
             'div',
             { class: 'btns' },
-            btn('Vérifier la liaison', () => go('relier'), { kind: 'small' }),
+            btn('Voir les droits de ma clé', () => go('key'), { kind: 'small', icon: 'key', size: 15 }),
+            btn('Vérifier la liaison', () => go('relier'), { kind: 'ghost small' }),
           ),
         ),
       ),
@@ -158,6 +164,7 @@ function render(soft) {
   const v = S.view,
     bare = BARE.has(v) || (S.wizard && (v === 'key' || v === 'add'));
   document.body.classList.toggle('bare', bare);
+  document.body.classList.toggle('roomy', bare && v === 'key'); // le guide de la clé a besoin de deux colonnes sur ordinateur
   if (!bare) {
     paint($('side'), side(), true);
     paint($('top'), top(refresh), true);
@@ -206,7 +213,8 @@ export function blocks() {
   if (!id) return [];
   return Object.keys(GAME).flatMap((page) => {
     try {
-      return prune(page, GAME[page](G(id), gameOf(id) || { name: '' }));
+      const list = prune(page, GAME[page](G(id), gameOf(id) || { name: '' }));
+      return page === 'pubs' ? CARDS.map(([key, name]) => list.find((x) => x.key === key) || { page, key, name }) : list;
     } catch {
       return [];
     }
@@ -242,6 +250,7 @@ export function refresh() {
   for (const k in clock) if (k !== 'up') delete clock[k];
   const keys = NEEDS[S.page].length ? NEEDS[S.page] : NEEDS.resume;
   refreshNow(S.id, keys);
+  if (S.page === 'pubs') loadAds(S.id, true);
   loadCards(S.id, true);
   tick();
   redraw();
@@ -263,10 +272,23 @@ function tick() {
       g = G(id),
       page = S.page;
     if (!g.ready) return;
-    need(id, NEEDS[page] || [], 0);
+    // L'écran affiché d'abord ; avec la note de potentiel, tout doit tenir dans les 26 questions de la première minute.
+    if (page === 'pubs') need(id, NEEDS.pubs.slice(0, 7), 0);
+    if (page === 'resume' || page === 'pubs') need(id, NOTE, 0);
+    need(id, NEEDS[page] || [], page === 'pubs' ? 1 : 0);
     need(id, extras(page), 1);
     need(id, NEEDS.resume, 3);
-    for (const k of ['ventes', 'retention', 'joueurs', 'arrivees']) need(id, NEEDS[k], 6);
+    if (page === 'resume' || page === 'pubs') {
+      need(id, ADVICE, 2);
+      every('note' + id, 60e3, () => loadFunnels(id, 7, true));
+    }
+    if (page === 'pubs') {
+      need(id, pubsExtras(), 1);
+      if (split(g)) need(id, adNeeds(g), 0);
+      every('ads' + id, 60e3, () => loadAds(id));
+      every('pics' + id, 15e3, () => loadPics(id));
+    }
+    for (const k of ['ventes', 'retention', 'joueurs', 'arrivees', 'pubs']) need(id, NEEDS[k], 6);
     if (page === 'resume' && cfg.period === 1) needDay(id, dayShown(g));
     every('live' + id, page === 'direct' ? 10e3 : 20e3, () => pollLive(id));
     every('days' + id, page === 'resume' || page === 'direct' ? 15e3 : MIN, () => pollDays(id));
@@ -282,6 +304,7 @@ function tick() {
     for (const id of ids) {
       if (!G(id).ready) continue;
       need(id, NEEDS.jeux, 4);
+      need(id, NOTE, 7);
       every('live' + id, 60e3, () => pollLive(id));
       every('days' + id, 5 * MIN, () => pollDays(id));
       every('cards' + id, 10 * MIN, () => loadCards(id));

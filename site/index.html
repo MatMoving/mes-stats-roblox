@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#14100e">
 <title>Mes Stats — les statistiques de tes jeux Roblox</title>
-<meta name="description" content="Application Windows et Android pour suivre en direct et jour par jour les statistiques de ses jeux Roblox, avec sa propre clé API.">
+<meta name="description" content="Application Windows et Android pour suivre en direct et jour par jour les statistiques et les pubs de ses jeux Roblox, avec une note de potentiel sur 100.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
   :root { --bg: #14100e; --card: #211a16; --line: rgba(245, 235, 224, .1); --ink: #f6efe6; --ink2: #cfc3b6; --mut: #9b8e81; --acc: #f0a15a; --acc2: #ffc78f; }
@@ -42,7 +42,7 @@
   <header>
     <img src="icon.svg" alt="" width="88" height="88">
     <h1>Mes Stats</h1>
-    <p class="lead">Tes jeux Roblox en direct, la journée calculée au fur et à mesure, et ta place face aux jeux du même genre : du rouge au vert foncé.</p>
+    <p class="lead">Une note sur 100 pour savoir si ton jeu Roblox a du potentiel, tes joueurs en direct, et tes pubs miniature par miniature.</p>
     <div class="dl">
       <a class="btn" id="win" href="https://github.com/MatMoving/mes-stats-roblox/releases/latest">Télécharger pour Windows<small>installateur .exe</small></a>
       <a class="btn" id="apk" href="https://github.com/MatMoving/mes-stats-roblox/releases/latest">Télécharger pour Android<small>fichier .apk</small></a>
@@ -51,11 +51,11 @@
   </header>
 
   <figure>
-    <img src="apercu-pc.jpg" width="1360" height="900" alt="Écran Résumé sur ordinateur : temps de jeu, rétention, taux d'acheteurs, chacun avec sa jauge colorée">
+    <img src="apercu-pc.jpg" width="1360" height="900" alt="Écran Résumé sur ordinateur : la note de potentiel sur 100, puis le temps de jeu et la rétention avec leur jauge colorée">
     <div class="tel">
-      <img src="tel-resume.jpg" width="400" height="860" alt="Écran Résumé sur téléphone">
+      <img src="tel-resume.jpg" width="400" height="860" alt="Écran Résumé sur téléphone : la note de potentiel et la première chose à améliorer">
+      <img src="tel-pubs.jpg" width="400" height="860" alt="Écran Pubs sur téléphone : chaque miniature avec son CTR et ce qu'elle a coûté">
       <img src="tel-direct.jpg" width="400" height="860" alt="Écran Maintenant sur téléphone : joueurs en jeu, serveurs, session médiane">
-      <img src="tel-arrivees.jpg" width="400" height="860" alt="Écran Arrivées sur téléphone : une courbe par chemin">
     </div>
     <figcaption>Images de la démonstration : le jeu et les chiffres sont inventés.</figcaption>
   </figure>
@@ -65,7 +65,7 @@
       <h2>Pour commencer</h2>
       <ol>
         <li><b>Installe</b> l'application et écris ton nom.</li>
-        <li><b>Crée ta clé API</b> Roblox en lecture seule avec le guide illustré, puis colle-la.</li>
+        <li><b>Crée ta clé API</b> : un bouton ouvre la page de Roblox avec les trois droits de lecture déjà choisis. Ta clé ne se donne à personne.</li>
         <li><b>Choisis tes jeux</b> : l'application les trouve grâce à ta clé.</li>
         <li><b>Relie ton jeu</b> : donne le texte proposé à ton IA pour le vrai direct. Un seul script par jeu, même à plusieurs.</li>
       </ol>

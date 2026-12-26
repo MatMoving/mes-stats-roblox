@@ -2,7 +2,7 @@
 globalThis.window = globalThis;
 globalThis.document = { documentElement: { dataset: {} } };
 globalThis.matchMedia = () => ({ matches: false });
-const { judge, level, spot, LEVELS } = await import('../ui/js/data/bench.js');
+const { judge, level, spot, place, LEVELS } = await import('../ui/js/data/bench.js');
 let bad = 0,
   n = 0;
 const MID = spot(50),
@@ -30,6 +30,24 @@ if (cas.lv.id !== 4 || cas.p < 50) bad++;
 console.log(
   `cas réel : « ${cas.lv.text} », mieux que ${cas.p} % (${cas.about ? 'estimé' : 'Roblox'}), repère à ${spot(cas.p).toFixed(1)} % de la barre`,
 );
+// Neuf places affichées par Roblox sur de vrais jeux (moyennes sur 7 jours, décembre 2026), ramenées au jeu du milieu = 1 :
+// [valeur, repère top 10 %, place de Roblox]. La place calculée doit rester proche.
+const REAL = [
+  [0.41, 2.612, 8],
+  [0.462, 1.694, 10],
+  [0.25, 5.083, 15],
+  [0.281, 3.5, 7],
+  [0.595, 2.497, 29],
+  [0.326, 2.116, 1],
+  [0.463, 1.808, 0],
+  [0.347, 3.673, 5],
+  [0.797, 2.096, 37],
+];
+const gaps = REAL.map(([v, top, p]) => Math.abs(place(v, 1, top) - p)),
+  mean = gaps.reduce((a, x) => a + x, 0) / gaps.length;
+console.log(`places officielles : écart moyen ${mean.toFixed(1)} points, le plus grand ${Math.max(...gaps).toFixed(1)}`);
+if (mean > 5 || Math.max(...gaps) > 11) bad++;
+if (Math.abs(place(12, 12, 28) - 50) > 0.01 || Math.abs(place(28, 12, 28) - 90) > 0.01 || Math.abs(place(6, 14, 6, true) - 90) > 0.01) bad++;
 // Au hasard : grandes et petites valeurs, repères serrés ou écartés, place juste, fausse ou absente, plus petit = mieux.
 let seed = 7;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

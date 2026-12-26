@@ -59,17 +59,17 @@ export function ago(ms) {
   const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
   if (sec < 45) return 'à l’instant';
   const m = Math.round(sec / 60);
-  if (m < 60) return `il y a ${m} min`;
-  if (m < 48 * 60) return `il y a ${Math.floor(m / 60)} h`;
-  return `il y a ${Math.floor(m / 1440)} j`;
+  if (m < 60) return `il y a ${m}\u00a0min`;
+  if (m < 48 * 60) return `il y a ${Math.floor(m / 60)}\u00a0h`;
+  return `il y a ${Math.floor(m / 1440)}\u00a0j`;
 }
 // Âge d'un chiffre du direct, à la seconde près.
 export function since(ms) {
   if (!ms) return '';
   const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
   if (sec < 3) return 'à l’instant';
-  if (sec < 60) return `il y a ${sec} s`;
-  if (sec < 600) return `il y a ${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')}`;
+  if (sec < 60) return `il y a ${sec}\u00a0s`;
+  if (sec < 600) return `il y a ${Math.floor(sec / 60)}\u00a0min\u00a0${String(sec % 60).padStart(2, '0')}`;
   return ago(ms);
 }
 export function left(ms) {

@@ -5,7 +5,7 @@ import { card, tile, seg, tag, mark, btn, copyBtn, hbars, gauge, funnelBars, emp
 import { chart, spark, C } from '../ui/chart.js';
 import { dress, country } from '../ui/names.js';
 import { cfg, setCfg } from '../core/store.js';
-import { redraw, openWin } from '../core/nav.js';
+import { redraw, openWin, openPage } from '../core/nav.js';
 import { openLink } from '../core/bridge.js';
 import { DAY, HOUR, today, dayName, dayOf, int, short, mins, secs, pct, robux, usd, nf, ago } from '../core/format.js';
 import { pts, rows, has, last } from '../data/roblox.js';
@@ -13,6 +13,7 @@ import { curve, span, lagOf, kpiDay, lastKnown, through } from '../data/day.js';
 import { judge, markOf, factor, phrase } from '../data/bench.js';
 import { funnel } from '../data/events.js';
 import { filled, endOf } from '../data/paths.js';
+import { stay, stayAt } from '../data/note.js';
 import { infoOf, kpiCard, moreTile, dayVsDay, cohorts, sourceBars, products, waitOr, guidesOf, toNext } from './resume.js';
 import { compare, pathsCard } from './chemins.js';
 import { panel, askOf } from './courbes.js';
@@ -112,17 +113,10 @@ const versus = (key, list, days, o = {}) => {
 
 // Courbe de la toute première partie : combien de nouveaux sont encore là au bout de t secondes.
 function firstPlay(g) {
-  const r = rows(g, 'first')
-    .map((x) => [Number(x.id), x.p.reduce((a, p) => a + p[1], 0)])
-    .filter((x) => isFinite(x[0]))
-    .sort((a, b) => a[0] - b[0]);
-  if (r.length < 4) return null;
-  if (r.some((x, i) => i && x[1] > r[i - 1][1])) for (let i = r.length - 2; i >= 0; i--) r[i][1] += r[i + 1][1]; // au cas où Roblox donnerait les départs de chaque tranche au lieu de ceux qui restent
-  if (!r[0][1]) return null;
-  const p = r.map(([t, n]) => [t * 1000, (n / r[0][1]) * 100]),
-    i = p.findIndex((x) => x[1] <= 50),
-    half = i > 0 ? p[i - 1][0] + ((p[i - 1][1] - 50) / (p[i - 1][1] - p[i][1] || 1)) * (p[i][0] - p[i - 1][0]) : null,
-    one = p.find((x) => x[0] === 60e3);
+  const f = stay(g);
+  if (!f) return null;
+  const p = f.p.map(([t, v]) => [t * 1000, v]),
+    one = stayAt(f, 60);
   return [
     h(
       'div',
@@ -131,9 +125,9 @@ function firstPlay(g) {
         'div',
         { class: 'fig' },
         h('small', null, 'La moitié est partie après'),
-        h('b', null, half ? secs(half / 1000) : `plus de ${secs(p[p.length - 1][0] / 1000)}`),
+        h('b', null, f.half ? secs(f.half) : `plus de ${secs(p[p.length - 1][0] / 1000)}`),
       ),
-      h('div', { class: 'fig' }, h('small', null, 'Encore là après 1 minute'), h('b', null, one ? rate(one[1]) : '—')),
+      h('div', { class: 'fig' }, h('small', null, 'Encore là après 1 minute'), h('b', null, one == null ? '—' : rate(one))),
     ),
     chart({
       h: 200,
@@ -630,7 +624,14 @@ export function arrivees(g) {
         waitOr(g, 'ptr', line(g, 'ptr')),
       ),
       card(
-        { key: 'ads', icon: 'megaphone', title: 'Publicités', help: 'pub', sub: lately(days) },
+        {
+          key: 'ads',
+          icon: 'megaphone',
+          title: 'Publicités',
+          help: 'pub',
+          sub: lately(days),
+          right: h('button', { class: 'tag', type: 'button', onclick: () => openPage('pubs') }, 'Détail', icon('right', 13)),
+        },
         waitOr(
           g,
           'adUsd',

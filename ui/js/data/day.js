@@ -5,6 +5,7 @@
 import { me } from '../core/store.js';
 import { DAY, HOUR, MIN, today, dayOf } from '../core/format.js';
 import { G, rows, pts, keep, changed, last, has } from './roblox.js';
+import { ADS } from './paths.js';
 import { readMap } from './live.js';
 
 export const EDGES = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800, 2400, 3600, 5400, 7200, 10800];
@@ -74,7 +75,7 @@ export function histMedian(h) {
 
 // ---------- Ce que Roblox a publié ----------
 const maps = new WeakMap();
-function lookup(list) {
+export function lookup(list) {
   let m = maps.get(list);
   if (!m) {
     m = new Map(list.map((p) => [dayOf(p[0]), p]));
@@ -102,6 +103,9 @@ const QUERY = {
   stick: 'stick',
   nw: 'nouv',
   ret: 'nouv',
+  adUsd: 'adUsd',
+  adVue: 'adVue',
+  adClic: 'adClic',
 };
 function series(g, k) {
   if (k === 'nw' || k === 'ret') {
@@ -110,10 +114,28 @@ function series(g, k) {
   }
   return pts(g, QUERY[k]);
 }
+// Les nouveaux joueurs amenés par les pubs ce jour-là (null tant que Roblox n'a pas publié la journée).
+const fromAds = (g, d) =>
+  d * DAY > last(g, 'srcNew') || !has(g, 'srcNew')
+    ? null
+    : rows(g, 'srcNew')
+        .filter((r) => ADS.test(r.id))
+        .reduce((a, r) => a + ((lookup(r.p).get(d) || [0, 0])[1] || 0), 0);
 export function official(g, k, d) {
+  if (k === 'adCtr') {
+    const seen = official(g, 'adVue', d);
+    return seen ? ((official(g, 'adClic', d) || 0) / seen) * 100 : null;
+  }
+  if (k === 'adNew') return fromAds(g, d);
+  if (k === 'adCpn') {
+    const n = fromAds(g, d),
+      paid = official(g, 'adUsd', d);
+    return n && paid ? paid / n : null;
+  }
   const p = lookup(series(g, k)).get(d);
   if (p) return PCT.has(k) ? p[1] * 100 : p[1];
   // Roblox n'écrit pas les jours vides : si la journée est publiée, un compteur absent vaut zéro.
+  if (['adUsd', 'adVue', 'adClic'].includes(k)) return has(g, k) && d <= today() ? 0 : null;
   if (['nw', 'ret', 'rev', 'pay'].includes(k) && has(g, QUERY[k]) && last(g, QUERY[k]) / DAY >= d && lookup(pts(g, 'dau')).has(d)) return 0;
   return null;
 }
@@ -272,6 +294,12 @@ const AGG = {
   arpu: 'dau',
   arppu: 'pay',
   bounce: 'nw',
+  adUsd: 'sum',
+  adVue: 'sum',
+  adClic: 'sum',
+  adCtr: 'adVue',
+  adNew: 'sum',
+  adCpn: 'adNew',
 };
 export function span(g, k, from, to) {
   const how = AGG[k],
@@ -397,7 +425,8 @@ export function live(g, k) {
   const t = today(),
     lag = lagOf(k),
     c = g.days[t],
-    fromRoblox = k === 'rev' || k === 'peak',
+    pub = k.startsWith('ad'),
+    fromRoblox = k === 'rev' || k === 'peak' || pub,
     x = val(g, k, t - lag),
     out = {
       ...x,
@@ -405,7 +434,7 @@ export function live(g, k) {
       from: t - lag,
       to: t - lag,
       prev: sameHour(g, k),
-      at: fromRoblox ? (g.q[k === 'rev' ? 'robH' : 'ccuH'] || {}).at : c && c.t1 * 1000,
+      at: fromRoblox ? (g.q[k === 'rev' ? 'robH' : pub ? 'adUsd' : 'ccuH'] || {}).at : c && c.t1 * 1000,
     };
   if (lag && c) {
     const n = newcomers(g, t - lag),
@@ -427,7 +456,7 @@ export function live(g, k) {
     }
     out.early = dawn();
     if (grow.length) out.est = out.v * (sum(grow) / grow.length);
-  } else if (c) {
+  } else if (c && !pub) {
     out.early = dawn();
     out.wait = out.early && out.v === 0; // aucun acheteur pour l'instant
   }

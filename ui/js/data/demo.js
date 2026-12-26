@@ -51,6 +51,7 @@ export const GAMES = [
     cvr: 0.62,
     arppu: 96,
     ptr: 2.1,
+    gone: 17,
     genre: 'party_and_casual',
     max: 12,
     art: 0,
@@ -67,6 +68,7 @@ export const GAMES = [
     cvr: 1.35,
     arppu: 148,
     ptr: 1.2,
+    gone: 15,
     genre: 'simulation',
     max: 8,
     art: 1,
@@ -83,6 +85,7 @@ export const GAMES = [
     cvr: 0.21,
     arppu: 41,
     ptr: 0.9,
+    gone: 33,
     genre: 'sports_and_racing',
     max: 16,
     art: 2,
@@ -104,12 +107,12 @@ const SOURCES = [
   ['Friends', 0.06, 1.9],
   ['Others', 0.03, 1],
 ];
-// Trois histoires : l'accueil passe devant les pubs · les pubs restent devant · l'accueil ne montre pas encore le jeu.
+// Trois histoires : l'accueil passe devant les pubs · un test de pub à son 2e jour · un jeu qui ne marche pas, au 3e jour de pub.
 function mixOf(g, d) {
   const ago = today() - 2 - d,
     up = 1 / (1 + Math.exp((ago - 4.5) * 0.75)),
     home = g.art === 0 ? 0.07 + 0.4 * up : g.art === 1 ? 0.1 + 0.08 * up : 0,
-    ads = g.art === 0 ? 0.55 - 0.33 * up : g.art === 1 ? 0.52 - 0.06 * up : 0.83,
+    ads = !campaignOn(g, d) ? 0 : g.art === 0 ? 0.55 - 0.33 * up : g.art === 1 ? 0.46 : 0.78,
     left = 1 - home - ads;
   return SOURCES.map(([v, , q], i) => [v, i === 0 ? home : i === 1 ? ads : left * [0, 0, 0.42, 0.27, 0.2, 0.11][i], q]);
 }
@@ -167,7 +170,7 @@ function truth(g, d) {
     cvr: (pay / dau) * 100,
     rev: Math.round(pay * arppu),
     ptr: g.ptr * lift(0.55, 1.1) * wob(s + 't', 0.12),
-    bounce: 24 * wob(s + 'b', 0.1),
+    bounce: g.gone * wob(s + 'b', 0.1),
   };
 }
 const ccuAt = (g, ms) => {
@@ -205,9 +208,6 @@ const DAILY = {
   MonthlyActiveUsers: (t) => t.dau * 14.2,
   UniqueUsersWithPlaySessions: (t) => t.nw,
   UniqueUsersWithImpressions: (t) => t.nw * 46,
-  SponsoredAdsSpendUsd: (t) => t.nw * 0.24 * 0.034,
-  SponsoredAdsClicks: (t) => t.nw * 0.31,
-  SponsoredAdsImpressions: (t) => t.nw * 17,
   SessionDurationSecondsP50: (t, g, d) => median(g, g.id + d),
   RFYDuration0To60: (t) => t.bounce / 130,
   RFYDuration61To180: (t) => t.bounce / 95,
@@ -229,6 +229,199 @@ const DAILY = {
   ClientFpsAvg: (t, g, d) => 54 + rnd(g.id + 'c' + d) * 5,
   ServerCrashCount: (t, g, d) => (rnd(g.id + 'x' + d) > 0.82 ? 1 : 0),
   PeakConcurrentPlayers: (t, g, d) => Math.max(...SHAPE.map((_, h) => ccuAt(g, d * DAY + h * HOUR + 30 * MIN))),
+};
+// ---------- Les pubs inventées ----------
+// Une campagne : jours (par rapport à aujourd'hui), budget, et ses miniatures [image, part du budget, CTR en %].
+const CAMPAIGNS = {
+  9000000001: [
+    {
+      id: 'c0a80101-0001-4000-8000-000000000001',
+      name: 'Lancement',
+      from: -31,
+      to: -18,
+      budget: ['LIFETIME', 330],
+      shots: [
+        [71000011, 0.62, 2.6],
+        [71000012, 0.27, 2.1],
+        [71000013, 0.11, 1.5],
+      ],
+    },
+    {
+      id: 'c0a80101-0002-4000-8000-000000000002',
+      name: 'Soirée pyjama',
+      from: -12,
+      to: 4,
+      budget: ['LIFETIME', 320],
+      shots: [
+        [71000014, 0.55, 3.9],
+        [71000011, 0.21, 2.8],
+        [71000015, 0.13, 3.3],
+        [71000016, 0.085, 1.4],
+        [71000017, 0.025, 2.2],
+      ],
+    },
+  ],
+  9000000002: [
+    {
+      id: 'c0a80102-0001-4000-8000-000000000001',
+      name: 'Test 3 jours',
+      from: -1,
+      to: 1,
+      budget: ['DAILY', 12],
+      learning: true,
+      shots: [
+        [71000021, 0.48, 3.4],
+        [71000022, 0.33, 3.1],
+        [71000023, 0.19, 2.2],
+      ],
+    },
+  ],
+  9000000003: [
+    {
+      id: 'c0a80103-0001-4000-8000-000000000001',
+      name: 'Premier essai',
+      from: -2,
+      to: 5,
+      budget: ['LIFETIME', 60],
+      shots: [
+        [71000031, 0.7, 1.9],
+        [71000032, 0.3, 1.2],
+      ],
+    },
+  ],
+};
+// La campagne qui tournait ce jour-là.
+const campaignOn = (g, d) => (CAMPAIGNS[g.id] || []).find((x) => d - today() >= x.from && d - today() <= x.to);
+const dayShare = (d) =>
+  d < today() ? 1 : d > today() ? 0 : SHAPE.reduce((a, s, i) => a + s * Math.max(0, Math.min(1, (Date.now() % DAY) / HOUR - i)), 0) / SHAPE_SUM;
+// Ce que chaque annonce a fait ce jour-là. Les totaux du jeu, des campagnes et des miniatures sortent tous d'ici : ils tombent juste.
+function adsOn(g, d) {
+  const c = campaignOn(g, d),
+    k = dayShare(d);
+  if (!c || !k) return [];
+  const players = truth(g, d).nw * mixOf(g, d)[1][1],
+    all = players * 1.32 * k,
+    w = c.shots.map(([img, part, ctr]) => part * ctr * wob(`${img}${d}`, 0.12)),
+    sumW = w.reduce((a, x) => a + x, 0);
+  return c.shots.map(([img, part, ctr], i) => {
+    const clk = Math.round((all * w[i]) / sumW),
+      rate = ctr * wob(`${img}c${d}`, 0.07);
+    return {
+      c: c.id,
+      a: `${c.id.slice(0, 13)}-ad${i}`,
+      img,
+      clk,
+      imp: Math.round((clk / rate) * 100),
+      usd: Math.round(players * 0.027 * k * part * 100) / 100,
+    };
+  });
+}
+const AD_FIELD = { SponsoredAdsSpendUsd: 'usd', SponsoredAdsClicks: 'clk', SponsoredAdsImpressions: 'imp' };
+// Part de chaque groupe dans les pubs, et son taux de clic par rapport à la moyenne.
+const AD_CUT = {
+  Platform: [
+    ['Phone', 0.55, 0.9],
+    ['Computer', 0.28, 1.35],
+    ['Tablet', 0.13, 0.85],
+    ['Console', 0.04, 0.6],
+  ],
+  AgeGroup: [
+    ['Under13', 0.36, 1.18],
+    ['13To17', 0.4, 0.98],
+    ['18To24', 0.17, 0.8],
+    ['Over25', 0.07, 0.62],
+  ],
+  Gender: [
+    ['Male', 0.5, 0.95],
+    ['Female', 0.42, 1.1],
+    ['Unknown', 0.08, 0.8],
+  ],
+};
+function adMetrics(g, b) {
+  const f = AD_FIELD[b.metric],
+    from = Date.parse(b.startTime),
+    to = Math.min(Date.parse(b.endTime), Date.now()),
+    by = b.breakdown || [],
+    days = [];
+  for (let d = Math.floor(from / DAY); d * DAY < to; d++) days.push(d);
+  const point = (t, v) => ({ time: new Date(t).toISOString(), value: v }),
+    total = (d) => adsOn(g, d).reduce((a, x) => a + x[f], 0);
+  if (b.granularity === 'OneHour') {
+    const out = [];
+    for (let t = Math.ceil(from / HOUR) * HOUR; t < to; t += HOUR) {
+      const d = Math.floor(t / DAY),
+        share = (SHAPE[(t % DAY) / HOUR] / SHAPE_SUM) * Math.min(1, (Date.now() - t) / HOUR),
+        whole = total(d) / (dayShare(d) || 1);
+      if (whole) out.push(point(t, f === 'usd' ? whole * share : Math.round(whole * share)));
+    }
+    return out.length ? [{ breakdowns: [], dataPoints: out }] : [];
+  }
+  const line = new Map(), // clé → { breakdowns, points }
+    put = (key, breakdowns, d, v) => {
+      const x = line.get(key) || line.set(key, { breakdowns, dataPoints: [] }).get(key);
+      if (b.granularity !== 'None') x.dataPoints.push(point(d * DAY, v));
+      else if (x.dataPoints.length) x.dataPoints[0].value += v;
+      else x.dataPoints.push(point(from, v));
+    };
+  for (const d of days)
+    for (const x of adsOn(g, d)) {
+      const cut = AD_CUT[by[0]];
+      if (cut) {
+        for (const [v, part, q] of cut) put(v, [{ dimension: by[0], value: v }], d, x[f] * part * (f === 'clk' ? q : 1));
+        continue;
+      }
+      const dims = by.map((k) => ({ dimension: k, value: k === 'AdId' ? x.a : x.c })),
+        key = dims.map((k) => k.value).join('/'),
+        same = b.granularity !== 'None' && line.get(key),
+        last = same && same.dataPoints[same.dataPoints.length - 1];
+      if (last && Date.parse(last.time) === d * DAY) last.value += x[f];
+      else put(key, dims, d, x[f]);
+    }
+  return [...line.values()];
+}
+const campaignJson = (g, c) => {
+  const t = today(),
+    now = -c.to > 0;
+  return {
+    id: c.id,
+    name: c.name,
+    status: 'ACTIVE',
+    deliveryStatus: now ? 'NOT_SERVING' : 'SERVING',
+    deliveryStatusReasons: now ? ['COMPLETED'] : c.learning ? ['LEARNING'] : [],
+    objective: 'PLAYS',
+    budget: { type: c.budget[0], amountMicros: String(c.budget[1] * 1e6) },
+    schedule: {
+      startTime: new Date((t + c.from) * DAY + 9 * HOUR).toISOString(),
+      endTime: new Date((t + c.to) * DAY + 23 * HOUR).toISOString(),
+      durationInDays: c.to - c.from + 1,
+    },
+    creativeAssetIds: c.shots.map((s) => String(s[0])),
+    targeting: { audienceType: 'ALL_PLAYERS' },
+    targetUniverseId: g.id,
+    updateTime: new Date((t + c.from) * DAY).toISOString(),
+  };
+};
+// Des miniatures dessinées pour la démonstration.
+const LOOKS = [
+  ['#3b5bdb', '#9775fa'],
+  ['#0b7285', '#22b8cf'],
+  ['#c2255c', '#f783ac'],
+  ['#e67700', '#ffd43b'],
+  ['#2b8a3e', '#8ce99a'],
+  ['#5f3dc4', '#ff8787'],
+  ['#364fc7', '#66d9e8'],
+];
+const SIGNS = [
+  '<path d="M80 18l7 16 17 2-13 11 4 17-15-9-15 9 4-17-13-11 17-2z" fill="#fff" opacity=".95"/>',
+  '<g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M112 66L134 44M120 40h16v16"/></g>',
+  '<circle cx="124" cy="26" r="13" fill="#fff"/><path d="M124 18v9M124 32v1" stroke="#c92a2a" stroke-width="4" stroke-linecap="round"/>',
+  '<g fill="#fff" opacity=".9"><circle cx="22" cy="24" r="6"/><circle cx="38" cy="16" r="4"/><circle cx="138" cy="70" r="7"/></g>',
+];
+const shotArt = (id) => {
+  const n = Number(id) % 100,
+    game = Math.max(0, Math.floor(n / 10) - 1),
+    look = LOOKS[n % LOOKS.length];
+  return cloudy(look[0], look[1], ART[game % 3][2] + SIGNS[n % SIGNS.length]);
 };
 const LAG = {
   ForwardD1Retention: 1,
@@ -272,6 +465,7 @@ const SPLIT = {
 };
 const RATES = /^Average|^Forward|CVR$|P50$|FrameRate|FpsAvg|PlayThrough|Stickiness/;
 function metrics(g, b) {
+  if (AD_FIELD[b.metric]) return adMetrics(g, b);
   const from = Date.parse(b.startTime),
     to = Date.parse(b.endTime),
     by = (b.breakdown || [])[0],
@@ -446,6 +640,21 @@ function metrics(g, b) {
     PRODUCTS.forEach(([n, , , part], i) => push(String(3300000 + i), [[from, Math.round(all * part * wob(g.id + n, 0.2))]], n));
   }
   if (by === 'Country') for (const [v, part] of share(COUNTRIES, 1, g.id)) push(v, [[from, Math.round(sum((t) => t.dau) * part)]]);
+  if (by === 'Platform') PLATFORMS.forEach(([v], i) => push(v, [[from, g.play * (g.art === 2 ? [0.72, 1.7, 0.8, 1] : [0.92, 1.24, 0.9, 1.05])[i]]]));
+  if (by === 'ThumbnailAsset') {
+    const seen = sum((t) => (t.nw * mixOf(g, today() - 3)[0][1]) / (t.ptr / 100));
+    if (seen)
+      [
+        [0.58, 0.021],
+        [0.27, 0.016],
+        [0.15, 0.009],
+      ].forEach(([part, rate], i) => {
+        const imp = Math.round(seen * part);
+        push(String(71000011 + g.art * 10 + i), [
+          [from, m === 'ThumbnailImpressions' ? imp : m === 'ThumbnailQualifiedPlays' ? Math.round(imp * rate) : rate],
+        ]);
+      });
+  }
   if (by === 'FirstPlayAcquisitionSource') for (const [v, , q] of SOURCES) push(v, [[from, g.play * (0.45 + q * 0.55)]]);
   if (by === 'SessionTimeBucket') {
     const n = sum((t) => t.nw),
@@ -705,6 +914,50 @@ export function demoNet(method, url, body) {
     const names = body.dimensions[0] === 'FunnelName' ? FUNNELS.map((x) => x.value) : Object.keys(EVENTS);
     return ok({ path: 'x', done: true, response: { values: [{ dimension: body.dimensions[0], values: names.map((value) => ({ value })) }] } });
   }
+  if (path.endsWith('/ads-management/v1/campaigns')) {
+    const x = GAMES.find((y) => y.id === u.searchParams.get('targetUniverseIds'));
+    return ok({ campaigns: x ? CAMPAIGNS[x.id].map((c) => campaignJson(x, c)) : [] });
+  }
+  if (/\/campaigns\/[^/]+\/ads$/.test(path)) {
+    const c = Object.values(CAMPAIGNS)
+      .flat()
+      .find((x) => path.includes(x.id));
+    return c
+      ? ok({
+          ads: c.shots.map(([img], i) => ({
+            id: `${c.id.slice(0, 13)}-ad${i}`,
+            creativeAssetId: String(img),
+            status: 'ACTIVE',
+            deliveryStatus: c.to < 0 ? 'NOT_SERVING' : 'SERVING',
+            reviewStatus: 'APPROVED',
+          })),
+        })
+      : { status: 404, ok: false, json: {} };
+  }
+  if (u.hostname === 'thumbnails.roblox.com' && path === '/v1/assets')
+    return ok({
+      data: u.searchParams
+        .get('assetIds')
+        .split(',')
+        .map((x) => ({ targetId: Number(x), state: 'Completed', imageUrl: shotArt(x) })),
+    });
+  if (path.endsWith('/omni-search')) {
+    const words = u.searchParams.get('searchQuery'),
+      size = [18400, 9100, 5200, 2600, 1750, 1210, 880, 640, 390, 210, 160, 95, 60, 31, 12, 4];
+    return ok({
+      searchResults: size.map((n, i) => ({
+        contentGroupType: 'Game',
+        contents: [
+          {
+            contentType: 'Game',
+            universeId: 880000 + i,
+            name: `${words.charAt(0).toUpperCase()}${words.slice(1)} ${['Party', 'Simulator', 'Battle', 'Rush', 'World', 'Tycoon', 'Arena', 'Story'][i % 8]}`,
+            playerCount: Math.round(n * wob(words + i, 0.3)),
+          },
+        ],
+      })),
+    });
+  }
   if (path.includes('benchmark-scorecard')) return g ? ok(card(g, u.searchParams.get('metric'))) : { status: 403, ok: false, json: {} };
   if (path.endsWith('/benchmarks')) return ok(benchmarks(g, body));
   const task = `universes/${id}/places/1/versions/214/luau-execution-sessions/a/tasks/b`;
@@ -721,7 +974,11 @@ export function demoNet(method, url, body) {
     return ok({
       name: 'Mes Stats',
       authorizedUserId: 1,
-      scopes: [{ name: 'universe-analytics', operations: ['read'] }],
+      scopes: [
+        { name: 'universe.analytics', operations: ['read'], universeIds: ['*'] },
+        { name: 'memory-store.sorted-map', operations: ['read'], universeIds: ['*'] },
+        { name: 'ad.campaign', operations: ['read'] },
+      ],
       enabled: true,
       expired: false,
       expirationTimeUtc: new Date(Date.now() + 40 * DAY).toISOString(),

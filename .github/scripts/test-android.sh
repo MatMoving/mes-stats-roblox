@@ -71,5 +71,6 @@ adb exec-out screencap -p > photos/android-bienvenue.png || true
 toucher "Voir une d" && sleep 9 && adb exec-out screencap -p > photos/android-jeux.png || true
 toucher "Bataille de Coussins" && sleep 9 && adb exec-out screencap -p > photos/android-resume.png || true
 toucher "Direct" && sleep 7 && adb exec-out screencap -p > photos/android-direct.png || true
+toucher '"Plus"' && sleep 3 && toucher '"Pubs"' && sleep 8 && adb exec-out screencap -p > photos/android-pubs.png || true
 ls -l photos
 exit 0

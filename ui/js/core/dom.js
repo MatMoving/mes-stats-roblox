@@ -35,11 +35,19 @@ export function h(tag, props, ...kids) {
   add(n, kids);
   return n;
 }
+// En français, un signe double, une unité ou la fin d'un nombre ne commence jamais une ligne : on les colle au mot d'avant.
+const glue = (t) =>
+  t.includes(' ')
+    ? t
+        .replace(/ (?=[:;!?%»$])/g, '\u00a0')
+        .replace(/« /g, '«\u00a0')
+        .replace(/(\d) (?=(?:\d{3}|min|h|s|j|k|M|jours?|points?|joueurs?)(?![\p{L}\d])|R\$)/gu, '$1\u00a0')
+    : t;
 function add(n, kids) {
   for (const kid of kids) {
     if (kid == null || kid === false || kid === true) continue;
     if (Array.isArray(kid)) add(n, kid);
-    else n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    else n.append(kid.nodeType ? kid : document.createTextNode(glue(String(kid))));
   }
 }
 const NS = 'http://www.w3.org/2000/svg';

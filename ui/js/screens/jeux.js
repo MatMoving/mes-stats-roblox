@@ -14,6 +14,7 @@ import { lastRank } from '../data/bench.js';
 import { devex } from './details.js';
 import { KEYS, dots6 } from './resume.js';
 import { compare } from './chemins.js';
+import { notePill } from './potentiel.js';
 
 export const gameIcon = (x, size) =>
   x && x.icon
@@ -250,8 +251,9 @@ export function jeux() {
               h(
                 'div',
                 null,
-                h('small', null, 'Face aux autres'),
-                x.marks.some((q) => q.r) ? dots6(x.marks) : h('b', { class: 'none' }, x.g.auth || Object.keys(x.g.cards).length ? '—' : '…'),
+                h('small', null, 'Potentiel'),
+                notePill(x.g) ||
+                  (x.marks.some((q) => q.r) ? dots6(x.marks) : h('b', { class: 'none' }, x.g.auth || Object.keys(x.g.cards).length ? '—' : '…')),
               ),
             ),
             x.hours.length > 2 ? spark(x.hours, x.color, 36) : null,

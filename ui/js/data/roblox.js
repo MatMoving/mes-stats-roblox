@@ -5,6 +5,7 @@
 import { net, wait, loadFile, saveFile, isDemo } from '../core/bridge.js';
 import { me } from '../core/store.js';
 import { MIN, HOUR, DAY, today } from '../core/format.js';
+import { slim } from './droits.js';
 
 const API = 'https://apis.roblox.com/analytics-query-api';
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -18,6 +19,10 @@ const only = (dimension, ...values) => [{ dimension, values, operation: 'In' }];
 const NEW = only('IsNewUser', 'New'),
   HOME = only('AcquisitionSource', 'HomeRecommendation');
 const signal = (m) => day(m, { n: 31, lag: 1 });
+const HOURLY = { g: 'OneHour', n: 50 },
+  ads = (m, o) => day(m, { every: (g) => (hasAds(g) ? 10 * MIN : 3 * HOUR), ...o });
+// Ce jeu a-t-il eu des pubs ces derniers jours ?
+export const hasAds = (g) => pts(g, 'adUsd').some((p) => p[1] > 0) || !!(g.ads && g.ads.list && g.ads.list.length);
 export const CAT = {
   ccuM: minute('PeakConcurrentPlayers'),
   medM: minute('SessionDurationSecondsP50'),
@@ -56,9 +61,29 @@ export const CAT = {
   plat: day('DailyActiveUsers', { by: 'Platform', n: 34 }),
   pays: total('DailyActiveUsers', 'Country', 7, { limit: 8 }),
   first: total('TotalSessionsEndedInBucket', 'SessionTimeBucket', 7, { limit: 40 }),
-  adUsd: day('SponsoredAdsSpendUsd', { n: 34 }),
-  adClic: day('SponsoredAdsClicks', { n: 34 }),
-  adVue: day('SponsoredAdsImpressions', { n: 34 }),
+  // Les pubs arrivent aussi pour la journée en cours : on les relit souvent quand le jeu en a.
+  adUsd: ads('SponsoredAdsSpendUsd'),
+  adClic: ads('SponsoredAdsClicks'),
+  adVue: ads('SponsoredAdsImpressions'),
+  adUsdH: ads('SponsoredAdsSpendUsd', HOURLY),
+  adClicH: ads('SponsoredAdsClicks', HOURLY),
+  adVueH: ads('SponsoredAdsImpressions', HOURLY),
+  // Une annonce = une miniature d'une campagne. Si Roblox refuse les deux découpages à la fois, on les demande l'un après l'autre.
+  adsU: ads('SponsoredAdsSpendUsd', { by: ['CampaignId', 'AdId'], or: ['adcU', 'adaU'] }),
+  adsC: ads('SponsoredAdsClicks', { by: ['CampaignId', 'AdId'], or: ['adcC', 'adaC'] }),
+  adsV: ads('SponsoredAdsImpressions', { by: ['CampaignId', 'AdId'], or: ['adcV', 'adaV'] }),
+  adcU: ads('SponsoredAdsSpendUsd', { by: 'CampaignId' }),
+  adcC: ads('SponsoredAdsClicks', { by: 'CampaignId' }),
+  adcV: ads('SponsoredAdsImpressions', { by: 'CampaignId' }),
+  adaU: ads('SponsoredAdsSpendUsd', { by: 'AdId' }),
+  adaC: ads('SponsoredAdsClicks', { by: 'AdId' }),
+  adaV: ads('SponsoredAdsImpressions', { by: 'AdId' }),
+  adLife: { ...total('SponsoredAdsSpendUsd', 'CampaignId', 400), now: true }, // dépensé depuis le début de chaque campagne
+  // Les miniatures que Roblox fait tourner sur l'accueil (gardées 30 jours).
+  thVue: total('ThumbnailImpressions', 'ThumbnailAsset', 28),
+  thJeu: total('ThumbnailQualifiedPlays', 'ThumbnailAsset', 28),
+  thTaux: total('ThumbnailQualifiedPTR', 'ThumbnailAsset', 28),
+  playPlat: total('AveragePlayTimeMinutesPerDAU', 'Platform', 7),
   peakD: day('PeakConcurrentPlayers', { n: 27 }),
   medD: day('SessionDurationSecondsP50', { n: 27 }),
   // Ce que Roblox regarde pour recommander un jeu sur l'accueil (joueurs venus de l'accueil seulement).
@@ -90,6 +115,7 @@ export const NEEDS = {
   retention: ['d1', 'd7', 'd30', 'coh', 'nouv', 'dau', 'd1Src', 'srcNew', 'first'],
   ventes: ['rev', 'pay', 'cvr', 'arppu', 'arpu', 'robH', 'prod7', 'prod30', 'revSrc', 'revBal', 'dau'],
   arrivees: ['src', 'srcNew', 'imp', 'ptr', 'd1Src', 'playSrc', 'nouv', 'adUsd', 'adClic', 'adVue', 'pays'],
+  pubs: ['adUsd', 'adVue', 'adClic', 'adsU', 'adsV', 'adsC', 'srcNew', 'adLife', 'src', 'thVue', 'thJeu', 'thTaux'],
   avis: [],
   funnels: ['srcNew', 'imp', 'first', 'd1', 'd7', 'nouv', 'dau'],
   algo: [
@@ -115,6 +141,10 @@ export const NEEDS = {
     'sRb28',
   ],
 };
+// Tout ce qui entre dans la note de potentiel. Elle ne s'affiche qu'une fois ces réponses arrivées : sinon elle changerait sous les yeux.
+export const NOTE = ['nouv', 'dau', 'play', 'd1', 'd7', 'cvr', 'arppu', 'pay', 'ptr', 'hImp', 's60', 'hPlay', 'sCo1', 'adUsd', 'srcNew'];
+// Ce qui sert à ses conseils : la première partie, et le temps de jeu par appareil.
+export const ADVICE = ['first', 'plat', 'playPlat'];
 
 // ---------- Données d'un jeu ----------
 // q : réponses de Roblox · cards et bm : repères · hd : détail d'anciens jours · days : journées comptées par le script du jeu
@@ -145,6 +175,7 @@ export function forget(id) {
 const listeners = new Set();
 export const onData = (fn) => listeners.add(fn);
 export const changed = (id) => {
+  if (games[id]) games[id].rev = (games[id].rev || 0) + 1; // les calculs gardés en mémoire (note, campagnes) sont à refaire
   for (const fn of listeners) fn(id);
 };
 const KEEP = [
@@ -167,6 +198,8 @@ const KEEP = [
   'liveSeen',
   'probe',
   'told',
+  'ads',
+  'niche',
 ];
 export async function open(id) {
   const g = G(id);
@@ -234,6 +267,7 @@ export async function askMetric(key, id, body) {
     .map((v) => {
       const b = (v.breakdowns || []).map((x) => (x && typeof x === 'object' ? x : { value: x }));
       return {
+        ...(b.length > 1 ? { by: Object.fromEntries(b.map((x) => [x.dimension, x.value])) } : {}),
         id: b.map((x) => x.value ?? '').join('/'),
         n: b.map((x) => x.displayValue || x.value || '').join(' / '),
         p: (v.dataPoints || []).map((d) => {
@@ -260,7 +294,7 @@ export function bodyOf(c, now = Date.now(), cut = 1) {
   // Les totaux portent sur des jours complets ; les autres vont jusqu'au moment présent.
   const end = c.g === 'None' && !c.now ? Math.floor(now / DAY) * DAY : (Math.floor(now / step) + 1) * step;
   const body = { metric: c.m, granularity: c.g, startTime: iso(end - Math.max(Math.min(7, c.n), Math.ceil(c.n / cut)) * step), endTime: iso(end) };
-  if (c.by) body.breakdown = [c.by];
+  if (c.by) body.breakdown = [c.by].flat();
   if (c.f) body.filter = c.f;
   if (c.limit) body.limit = c.limit;
   return body;
@@ -330,7 +364,7 @@ export function isDue(g, k, now = Date.now()) {
   if (!q) return true;
   const age = now - (q.try || q.at || 0);
   if (q.err && !q.at) return age > (q.bad ? 6 * HOUR : 2 * MIN);
-  if (c.every) return age > c.every;
+  if (c.every) return age > (typeof c.every === 'function' ? c.every(g) : c.every);
   if (c.now) return age > 20 * MIN;
   const official = has(g, 'dau') && last(g, 'dau') / DAY >= today() - 1,
     seen = (g.q.dau && g.q.dau.seen) || 0;
@@ -354,7 +388,7 @@ export function want(id, key, pr) {
     try {
       const r = await askMetric(p.key, id, bodyOf(CAT[key], Date.now(), q.cut));
       // Un chiffre du jour encore « projeté » n'est pas un chiffre officiel : on attend le vrai.
-      if (CAT[key].g === 'OneDay') for (const x of r) x.p = x.p.filter((y) => y[2] !== 'Projected');
+      if (CAT[key].g === 'OneDay' && !CAT[key].every) for (const x of r) x.p = x.p.filter((y) => y[2] !== 'Projected');
       const before = key === 'dau' ? last(g, 'dau') : 0;
       q.r = CAT[key].by ? r : r.slice(0, 1);
       q.at = Date.now();
@@ -372,6 +406,7 @@ export function want(id, key, pr) {
       if (e.status === 429 && e.code !== 3000) throw e;
       q.err = String(e.message || e);
       q.bad = e.status === 400;
+      if (q.bad && CAT[key].or) need(id, CAT[key].or, pr - 1); // découpage refusé : la question de secours passe devant
       if (e.status === 401 || e.status === 403) {
         g.auth = e.status;
         g.authAt = Date.now();
@@ -556,7 +591,13 @@ export async function whoIs(key) {
   if (!who.ok) throw httpError(who.status, who.json);
   const k = who.json,
     user = k.authorizedUserId,
-    info = { at: Date.now(), name: k.name || '', until: Date.parse(k.expirationTimeUtc) || 0, enabled: k.enabled !== false && !k.expired };
+    info = {
+      at: Date.now(),
+      name: k.name || '',
+      until: Date.parse(k.expirationTimeUtc) || 0,
+      enabled: k.enabled !== false && !k.expired,
+      scopes: slim(k.scopes),
+    };
   const [name, face] = user
     ? await Promise.all([
         net('GET', `https://users.roblox.com/v1/users/${user}`, { tries: 1 }).catch(() => null),

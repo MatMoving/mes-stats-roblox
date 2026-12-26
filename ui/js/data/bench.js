@@ -5,6 +5,7 @@ import { net } from '../core/bridge.js';
 import { me } from '../core/store.js';
 import { DAY, HOUR, MIN, today, dayOf } from '../core/format.js';
 import { G, CAT, keep, changed } from './roblox.js';
+import { kpi } from './day.js';
 
 const PCT = new Set(['d1', 'd7', 'cvr', 'ptr']);
 // Pour chaque chiffre : le nom du repère du jour, puis celui de la moyenne sur 7 jours.
@@ -96,6 +97,14 @@ async function load(id, force) {
     const c = await askSeries(p.key, id, NAMES[k][0], 40);
     if (c) g.bm[k] = c;
   });
+  // Deux signaux de l'accueil servent aussi à la note de potentiel : les départs rapides et les amis.
+  await four(
+    ['s60', 'sCo1'].filter((k) => force || Date.now() - ((g.bm[k] || {}).t || 0) > 12 * HOUR),
+    async (k) => {
+      const c = await askSeries(p.key, id, CAT[k].m, 40);
+      if (c) g.bm[k] = c;
+    },
+  );
   keep(id);
 }
 
@@ -136,7 +145,7 @@ export async function loadSignals(id) {
   for (let i = 0; i < due.length; i += 4) {
     await Promise.all(
       due.slice(i, i + 4).map(async (k) => {
-        const s = await askSeries(p.key, id, CAT[k].m, 20).catch(() => null);
+        const s = await askSeries(p.key, id, CAT[k].m, 40).catch(() => null);
         if (s) g.bm[k] = s;
       }),
     );
@@ -168,20 +177,25 @@ export function marks(g, k, from, to) {
 }
 
 // ---------- Place et couleur ----------
-// Place estimée (0 à 99) d'une valeur entre deux repères : le milieu (50) et le meilleur dixième (90).
+// Part d'une courbe en cloche située à gauche de z (formule d'Abramowitz et Stegun).
+export function bell(z) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z)),
+    tail = 0.39894228 * Math.exp((-z * z) / 2) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return z > 0 ? 1 - tail : tail;
+}
+const TOP = 1.281552; // là où se trouvent les 10 % meilleurs sur la cloche
+// Place estimée (0 à 99) d'une valeur, à partir des deux repères de Roblox : le milieu (50) et le meilleur dixième (90).
+// Les jeux se répartissent en cloche, à condition de compter en « fois plus » et non en « de plus ».
+// Comparée à neuf places officielles relevées sur trois jeux, cette courbe se trompe de 4 points en moyenne (tests/reperes.mjs).
 export function place(v, mid, top, low) {
+  const a = low ? mid : top,
+    b = low ? top : mid;
+  if (!(v > 0)) return low ? 99 : 0;
+  if (b > 0 && a > b) return Math.max(0, Math.min(99, 100 * bell((TOP * Math.log(low ? mid / v : v / mid)) / Math.log(a / b))));
+  // Un repère à zéro : la cloche ne s'applique pas, on va tout droit d'un repère à l'autre.
   let p;
-  if (low)
-    p = v <= top ? 90 + (top ? ((top - v) / top) * 9 : 5) : v < mid ? 50 + ((mid - v) / (mid - top || 1)) * 40 : mid ? 50 * (mid / v) ** 1.4 : 50;
-  else
-    p =
-      v >= top && top > mid
-        ? 90 + ((v - top) / (top || 1)) * 9
-        : v >= mid
-          ? 50 + ((v - mid) / (top - mid || 1)) * 40
-          : mid
-            ? 50 * (v / mid) ** 1.4
-            : 0;
+  if (low) p = v < mid ? 50 + ((mid - v) / mid) * 40 : mid ? 50 * (mid / v) ** 2 : 0;
+  else p = v >= top ? 90 : v >= mid ? 50 + ((v - mid) / (top - mid || 1)) * 40 : 50 * (v / mid) ** 2;
   return Math.max(0, Math.min(99, p));
 }
 // Rouge loin du milieu, orange, jaune juste avant 50 %, vert clair après, vert foncé dans le top 10 %.
@@ -228,6 +242,12 @@ export const phrase = (r) =>
 export function week7(g, k) {
   const c = NAMES[k] && g.cards[NAMES[k][1]];
   return c && !c.none && today() - c.d <= 3 + ({ d1: 1, d7: 7 }[k] || 0) ? { v: c.v * factor(k), d: c.d } : null;
+}
+// Le chiffre des 7 ou 30 dernières journées finies. Sur 7 jours, la moyenne publiée par Roblox passe devant la nôtre.
+export function overDays(g, k, days) {
+  const x = kpi(g, k, days),
+    w = days === 7 ? week7(g, k) : null;
+  return w && x.v != null && x.src !== 'appli' && !x.app ? { ...x, v: w.v, src: 'roblox' } : x;
 }
 // Place la plus récente connue d'un chiffre, d'après la seule carte de Roblox (pour l'accueil : rien d'autre à demander).
 export function lastRank(g, k) {

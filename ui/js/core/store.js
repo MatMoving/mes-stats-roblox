@@ -19,7 +19,7 @@ export const CFG = {
 };
 export let cfg = { ...CFG };
 
-const PAGES = ['resume', 'direct', 'joueurs', 'retention', 'funnels', 'ventes', 'arrivees', 'algo', 'avis'];
+const PAGES = ['resume', 'direct', 'joueurs', 'retention', 'funnels', 'ventes', 'arrivees', 'pubs', 'algo', 'avis'];
 const OLD_TABS = { direct: 'direct', activite: 'joueurs', ventes: 'ventes', joueurs: 'retention', acquisition: 'arrivees' }; // onglets de la 1.0.0
 function cleanCfg(c) {
   const o = { ...CFG, ...(c || {}) };
