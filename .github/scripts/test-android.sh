@@ -11,12 +11,17 @@ adb install -r "$APK"
 adb logcat -c
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 
+# Le réseau de l'émulateur met parfois du temps à arriver : l'application réessaie toute seule, on lui laisse deux minutes.
 vu=0
-for essai in $(seq 1 12); do
-  sleep 10
+for essai in $(seq 1 14); do
+  sleep 9
   adb shell uiautomator dump /sdcard/ecran.xml >/dev/null 2>&1 || true
   adb exec-out cat /sdcard/ecran.xml > ecran.xml 2>/dev/null || true
-  if grep -q "Bienvenue dans Mes Stats" ecran.xml 2>/dev/null && grep -q "Roblox" ecran.xml 2>/dev/null; then vu=1; break; fi
+  if grep -q "Bienvenue dans Mes Stats" ecran.xml 2>/dev/null; then
+    vu=1
+    if grep -q "Roblox joignable" ecran.xml; then break; fi
+    grep -o 'text="version [^"]*"' ecran.xml || true
+  fi
 done
 
 echo "--- Textes visibles à l'écran ---"
@@ -32,7 +37,16 @@ if [ "$vu" != 1 ]; then
 fi
 echo "Interface : affichée."
 if grep -q "version [0-9]" ecran.xml; then echo "Cœur Rust : répond (version lue par l'interface)."; else echo "ÉCHEC : la version n'est pas affichée, le cœur Rust ne répond pas."; exit 1; fi
-if grep -q "Roblox joignable" ecran.xml; then echo "Roblox : joignable depuis l'application."; else echo "ÉCHEC : Roblox n'a pas répondu depuis l'application."; exit 1; fi
+if grep -q "Roblox joignable" ecran.xml; then
+  echo "Roblox : joignable depuis l'application."
+else
+  echo "--- Réseau de l'émulateur ---"
+  echo "Heure de l'ordinateur : $(date -u) · heure de l'émulateur : $(adb shell date -u)"
+  adb shell ping -c 2 -W 3 games.roblox.com 2>&1 | head -5 || true
+  adb shell dumpsys connectivity | grep -m4 "NetworkAgentInfo" | cut -c1-220 || true
+  echo "ÉCHEC : Roblox n'a pas répondu depuis l'application."
+  exit 1
+fi
 
 # Photos : la démonstration, sur l'accueil puis dans un jeu. Une photo manquée ne fait pas échouer la fabrication.
 mkdir -p photos

@@ -1,7 +1,7 @@
 // Pont vers le cœur natif (Rust) : stockage sur l'appareil, requêtes vers Roblox et GitHub, ouverture des liens.
 const core = (window.__TAURI__ && window.__TAURI__.core) || window.__MES_STATS_TEST__ || null;
 export const hasCore = () => !!core;
-export const APP = { version: '', platform: '', demo: null, online: true };
+export const APP = { version: '', platform: '', demo: null, online: true, why: '' };
 export const REPO = 'MatMoving/mes-stats-roblox';
 export const KEYS_URL = 'https://create.roblox.com/dashboard/credentials?activeTab=ApiKeysTab';
 
@@ -41,6 +41,21 @@ export const deleteFile = (name) => (demo ? Promise.resolve(delete memory[name])
 export const openLink = (url) => invoke('open_url', { url }).catch(() => {});
 export const smoke = (report) => invoke('smoke', { report: report == null ? null : JSON.stringify(report) });
 
+// Une panne de réseau, dite simplement. La cause technique reste dans `cause`.
+function plain(error, url) {
+  const raw = String((error && error.message) || error),
+    t = raw.toLowerCase();
+  if (/^(serveur|adresse|méthode)/.test(t)) return new Error(raw); // refus du cœur Rust, pas une panne
+  APP.why = /dns|lookup/.test(t)
+    ? 'pas d’internet'
+    : /certificate/.test(t)
+      ? 'vérifie la date de l’appareil'
+      : /timed out|timeout/.test(t)
+        ? 'réponse trop lente'
+        : 'connexion coupée';
+  return new Error(`${url.includes('github.com') ? 'GitHub' : 'Roblox'} ne répond pas (${APP.why})`, { cause: raw });
+}
+
 // Envoie une requête. Renvoie { status, ok, json } ; lève une erreur si le réseau ne répond pas.
 export async function net(method, url, { key, body, tries = 2 } = {}) {
   if (demo) {
@@ -65,9 +80,10 @@ export async function net(method, url, { key, body, tries = 2 } = {}) {
         continue;
       }
       APP.online = true;
+      APP.why = '';
       return { status: r.status, ok: r.status >= 200 && r.status < 300, json };
     } catch (e) {
-      last = e instanceof Error ? e : new Error(String(e));
+      last = plain(e, url);
       await wait(800 * (i + 1));
     }
   }

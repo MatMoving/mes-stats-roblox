@@ -83,6 +83,18 @@ struct HttpReply {
     body: String,
 }
 
+/// Message d'erreur complet, avec sa cause (« … : dns error : … »).
+fn explain(error: reqwest::Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = std::error::Error::source(&error);
+    while let Some(c) = cause {
+        text.push_str(" : ");
+        text.push_str(&c.to_string());
+        cause = c.source();
+    }
+    text
+}
+
 /// Envoie une requête HTTPS à l'un des serveurs autorisés et renvoie la réponse telle quelle.
 #[tauri::command]
 async fn net_request(
@@ -111,9 +123,9 @@ async fn net_request(
         request = request.body(body);
     }
 
-    let response = request.send().await.map_err(|e| e.to_string())?;
+    let response = request.send().await.map_err(explain)?;
     let status = response.status().as_u16();
-    let body = response.text().await.map_err(|e| e.to_string())?;
+    let body = response.text().await.map_err(explain)?;
     Ok(HttpReply { status, body })
 }
 

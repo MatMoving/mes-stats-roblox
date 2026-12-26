@@ -68,7 +68,11 @@ export function welcome() {
         btn('J’ai déjà un compte ailleurs', () => go('import'), { kind: 'ghost', icon: 'phone' }),
       ),
       first ? null : btn('Retour', back, { kind: 'ghost small' }),
-      h('p', { class: 'ver' }, `version ${APP.version || '?'} · ${APP.platform || '?'} · ${APP.online ? 'Roblox joignable' : 'Roblox injoignable'}`),
+      h(
+        'p',
+        { class: 'ver' },
+        `version ${APP.version || '?'} · ${APP.platform || '?'} · ${APP.online ? 'Roblox joignable' : `Roblox injoignable${APP.why ? ` (${APP.why})` : ''}, nouvel essai…`}`,
+      ),
     ),
   ];
 }
@@ -243,7 +247,9 @@ const verdict = (t) =>
                 ? 'La clé n’a pas accès à ce jeu : vérifie « universe-analytics » en « read » et tes droits sur le jeu'
                 : t.status === -1
                   ? 'Ajoute d’abord ta clé API'
-                  : `Réponse inattendue : ${t.message}`,
+                  : t.status
+                    ? `Réponse inattendue : ${t.message}`
+                    : t.message,
           );
 export function add() {
   const p = me(),

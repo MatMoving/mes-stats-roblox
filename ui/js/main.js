@@ -194,12 +194,20 @@ const every = (name, ms, run) => {
   const now = Date.now();
   if (now - (clock[name] || 0) < ms) return;
   clock[name] = now;
-  Promise.resolve()
-    .then(run)
-    .catch(() => {
-      APP.online = navigator.onLine !== false && APP.online;
-    });
+  Promise.resolve().then(run).catch(suspect);
 };
+// Une demande n'a eu aucune réponse : simple raté, ou plus de réseau ? On vérifie avant de l'annoncer.
+let doubt = false;
+async function suspect(e) {
+  if (!e || !e.cause || doubt || !APP.online || isDemo()) return;
+  doubt = true;
+  const ok = await ping();
+  doubt = false;
+  if (ok) return;
+  APP.online = false;
+  redraw();
+  reconnect();
+}
 export function refresh() {
   if (S.view !== 'jeu') return;
   for (const k in clock) if (k !== 'up') delete clock[k];
@@ -339,10 +347,24 @@ const say = (n, t) => {
 async function ping() {
   try {
     const r = await Promise.race([net('GET', 'https://games.roblox.com/v1/games?universeIds=1', { tries: 1 }), wait(6000).then(() => null)]);
-    return !!(r && r.status > 0);
+    if (!r) APP.why = 'réponse trop lente';
+    return !!r;
   } catch {
     return false;
   }
+}
+// Roblox n'a pas répondu (réseau lent, téléphone qui se réveille) : on redemande jusqu'à ce qu'il réponde.
+let probing = false;
+async function reconnect() {
+  if (probing) return;
+  probing = true;
+  for (let i = 1; !APP.online; i++) {
+    await wait(Math.min(20e3, 2000 * i));
+    if (!isDemo() && document.visibilityState === 'visible') APP.online = (await ping()) || APP.online;
+  }
+  probing = false;
+  tick();
+  redraw();
 }
 // Test de lancement (fabrication sur GitHub uniquement) : vérifie l'affichage, le stockage et l'accès à Roblox, puis ferme.
 async function selfTest() {
@@ -386,8 +408,10 @@ async function selfTest() {
   for (const p of Object.keys(GAME)) {
     window.__lastError = '';
     openGame(db.profiles[0].games[0].universeId, p);
-    await wait(1500);
-    r.pages[p] = window.__lastError || document.querySelectorAll('#view .card, #view .tile').length;
+    const cards = () => document.querySelectorAll('#view .card, #view .tile').length;
+    await wait(1200);
+    for (let i = 0; i < 14 && !window.__lastError && !cards(); i++) await wait(500); // machine lente : on laisse le temps
+    r.pages[p] = window.__lastError || cards();
   }
   smoke(r).catch(() => {});
 }
@@ -427,6 +451,7 @@ async function boot() {
     enter();
     selfTest();
   }
+  if (!APP.online) reconnect();
   setInterval(tick, 2500);
   checkUpdate()
     .then((u) => {
@@ -448,6 +473,7 @@ addEventListener('online', () => {
 addEventListener('offline', () => {
   APP.online = false;
   redraw();
+  reconnect();
 });
 setInterval(() => {
   if (document.visibilityState === 'visible' && !BARE.has(S.view)) redraw();
