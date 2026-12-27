@@ -183,7 +183,7 @@ export function links(g) {
       full1.length
         ? `${full1.length} journée${full1.length > 1 ? 's' : ''} complète${full1.length > 1 ? 's' : ''}, la dernière le ${dayName(full1[full1.length - 1])}`
         : g.since
-          ? `Comptage commencé le ${full(g.since)}. Première journée complète le ${dayName(dayOf(g.since) + 1)}, calculée à ${closeHour(dayOf(g.since) + 1)}.`
+          ? `Comptage commencé le ${full(g.since)} : cette journée est comptée à partir de là. Première journée complète le ${dayName(dayOf(g.since) + 1)}, calculée à ${closeHour(dayOf(g.since) + 1)}.`
           : 'Commence dès que le script tourne dans ton jeu.',
     ),
   );

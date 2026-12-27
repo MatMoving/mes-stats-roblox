@@ -27,7 +27,7 @@ import {
   left,
 } from '../core/format.js';
 import { pts, rows, has, last, oldDay, needDay } from '../data/roblox.js';
-import { kpiDay, val, span, curve, stretch, report, covered, lagOf, lastKnown, thin } from '../data/day.js';
+import { kpiDay, val, span, curve, stretch, report, partial, lagOf, lastKnown, thin } from '../data/day.js';
 import { rank, judge, marks, markOf, factor, overDays, level, phrase } from '../data/bench.js';
 import { playersNow } from '../data/live.js';
 import { noteOf, freshDay, ready } from '../data/note.js';
@@ -93,10 +93,11 @@ export function dayShown(g) {
 export function when(g, k, x, P) {
   if (x.from == null) return '';
   const lag = lagOf(k),
-    from = g.since && dayOf(g.since) === today() && g.since > today() * DAY + 6e5 ? `compté depuis ${clock(g.since)}` : 'depuis minuit UTC';
+    since = () => `compté depuis ${clock(g.since)}`, // le jour où le script est arrivé dans le jeu
+    from = () => (partial(g, today()) && k !== 'rev' && k !== 'peak' ? since() : 'depuis minuit UTC');
   if (P === 1 && lag && x.live && x.back != null && x.base)
     return `${int(x.back)} revenu${x.back > 1 ? 's' : ''} sur ${x.about ? '≈ ' : ''}${int(Math.round(x.base))} nouveaux du ${dayName(x.to)}`;
-  if (P === 1) return lag ? `nouveaux du ${dayName(x.to)}` : x.live ? from : dayName(x.to);
+  if (P === 1) return lag ? `nouveaux du ${dayName(x.to)}` : x.live ? from() : dayName(x.to) + (x.part ? `, ${since()}` : '');
   return `${lag ? 'nouveaux du ' : ''}${dayName(x.from)} au ${dayName(x.to)}${x.app && x.src === 'roblox' ? `, dont ${x.app} jour${x.app > 1 ? 's' : ''} calculé${x.app > 1 ? 's' : ''}` : ''}`;
 }
 // Pourquoi ce chiffre manque-t-il ?
@@ -105,6 +106,10 @@ function missing(g, k, x, P) {
   const lag = lagOf(k),
     d = x.to == null ? today() : x.to + lag;
   if (x.none) return lag ? `personne n’était nouveau le ${dayName(x.to)}` : 'aucun joueur ce jour-là';
+  if (x.blind && d >= today() - 1) {
+    const day = `Le script est arrivé le ${dayName(dayOf(g.since))} : `;
+    return `${day}${x.blind === 'mele' ? 'ce jour-là, il a pris des anciens joueurs pour des nouveaux' : 'il ne reconnaît que les joueurs vus depuis'}. Roblox donnera ce chiffre ${d >= today() ? 'demain' : 'dans la journée'}, souvent vers 18 h.`;
+  }
   if (d >= today()) {
     if (k === 'ptr') return 'Roblox ne le donne que le lendemain';
     if (!g.days[today()]) return 'le script n’a encore rien compté aujourd’hui';
@@ -411,20 +416,19 @@ export function bilanCard(g, d) {
   const t = today(),
     r = report(g, d);
   const late = Date.now() - (d + 1) * DAY,
-    install = g.since && !covered(g, d) && d * DAY < g.since;
+    install = r.part,
+    before = g.since && (d + 1) * DAY <= g.since;
   const state =
     r.step === 3
       ? 'Confirmé par Roblox. L’écart montre si le calcul de l’appli était juste.'
       : r.step === 2
-        ? 'Calculé par l’appli. Les chiffres officiels de Roblox arrivent dans la journée, souvent vers 18 h.'
+        ? `Calculé par l’appli${install ? ` à partir de ${clock(g.since)}, quand le script est arrivé dans ton jeu` : ''}. Les chiffres officiels de Roblox arrivent dans la journée, souvent vers 18 h.`
         : d >= t
           ? `Calcul en direct jusqu’à ${closeHour(d)}, dans ${left((d + 1) * DAY - Date.now())}. Ensuite le chiffre est figé, puis Roblox publie le sien.`
           : r.late
             ? 'Les serveurs envoient leurs derniers comptes : calcul dans quelques minutes.'
-            : install
-              ? g.days[d]
-                ? 'Le script a été installé en cours de journée : le premier calcul complet est celui du lendemain.'
-                : 'Le script n’était pas encore dans le jeu ce jour-là : seuls les chiffres de Roblox seront affichés.'
+            : before
+              ? 'Le script n’était pas encore dans le jeu ce jour-là : seuls les chiffres de Roblox seront affichés.'
               : g.since
                 ? 'Le script n’a rien envoyé pour cette journée.'
                 : 'Il manque le script dans ton jeu : sans lui, il faut attendre les chiffres de Roblox.';
@@ -628,7 +632,7 @@ export function resume(g, game) {
       : rep.off
         ? 'Chiffres officiels de Roblox'
         : rep.app
-          ? 'Calculé par l’appli ; Roblox publie dans la journée, souvent vers 18 h'
+          ? `Calculé par l’appli${rep.part ? `, compté depuis ${clock(g.since)}` : ''} ; Roblox publie dans la journée, souvent vers 18 h`
           : d === t - 1
             ? 'Roblox publie cette journée dans la journée, souvent vers 18 h'
             : 'Aucun chiffre pour ce jour';

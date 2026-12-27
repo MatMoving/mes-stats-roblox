@@ -44,9 +44,11 @@ export async function pollDays(id) {
   if (moved) keep(id);
   changed(id);
 }
-// Une journée est complète si le script tournait déjà quand elle a commencé (à 10 minutes près) et si elle est finie.
+// Une journée est complète si le script tournait déjà quand elle a commencé (à 10 minutes près).
 export const covered = (g, d) => !!(g.since && d * DAY >= g.since - 10 * MIN);
-const counted = (g, d) => (g.days[d] && (d === today() || covered(g, d)) ? g.days[d] : null);
+// Le jour où le script est arrivé dans le jeu : il n'en a compté que la suite. Ses chiffres restent affichés jusqu'à ceux de Roblox.
+export const partial = (g, d) => !!(g.days[d] && !covered(g, d));
+const counted = (g, d) => (d <= today() && g.days[d]) || null;
 // Le script connaît-il les joueurs venus avant son installation ? (fonction firstVisit reliée à la sauvegarde du jeu)
 function knowsOld(g) {
   if (!g.since) return false;
@@ -142,16 +144,21 @@ export function official(g, k, d) {
 
 // ---------- Le calcul de l'application ----------
 const hoursOf = (g, q, d) => pts(g, q).filter((p) => p[0] >= d * DAY && p[0] < (d + 1) * DAY);
+// Le monde présent à chaque heure de cette journée, d'après Roblox.
+function crowd(g, d) {
+  const h = new Array(24).fill(0);
+  for (const p of hoursOf(g, 'ccuH', d)) h[Math.floor((p[0] % DAY) / HOUR)] = p[1];
+  return h;
+}
 // Quelle part de cette journée le script a-t-il vue ? (moins que tout le jour de son installation)
 function seenShare(g, d) {
   if (covered(g, d)) return 1;
   const from = (g.since - d * DAY) / HOUR;
   if (!(from >= 0 && from < 24)) return 0;
-  const h = new Array(24).fill(0);
-  for (const p of hoursOf(g, 'ccuH', d)) h[Math.floor((p[0] % DAY) / HOUR)] = p[1];
-  const s = shareAt(h, from);
+  const s = shareAt(crowd(g, d), from);
   return 1 - (s == null ? from / 24 : s);
 }
+const SEEN = 0.6; // part d'une journée qu'il faut avoir vue pour la compléter
 // Nouveaux joueurs d'une journée : le chiffre de Roblox, sinon celui du script. S'il a été installé en route, on complète (« environ »).
 export function newcomers(g, d) {
   const o = official(g, 'nw', d);
@@ -159,17 +166,52 @@ export function newcomers(g, d) {
   const c = g.days[d];
   if (!c || d >= today()) return null;
   const w = seenShare(g, d);
-  return w === 1 ? { n: c.nw } : w >= 0.6 ? { n: c.nw / w, about: true } : null;
+  return w === 1 ? { n: c.nw } : w >= SEEN ? { n: c.nw / w, about: true } : null;
+}
+// Sans la date de première visite donnée par le jeu, le script prend pour des nouveaux les anciens joueurs qu'il voit pour la première fois.
+// Quelle part d'anciens y a-t-il parmi ses « nouveaux » du jour `c`, celui de son arrivée ?
+function mixed(g, c) {
+  const mine = g.days[c].nw,
+    o = official(g, 'nw', c);
+  if (!mine || !has(g, 'dau') || !has(g, 'nouv')) return 1;
+  if (o != null) return Math.max(0, 1 - (o * seenShare(g, c)) / mine);
+  let all = 0,
+    old = 0;
+  for (let d = c - 1; d >= c - 7; d--) {
+    all += official(g, 'dau', d) || 0;
+    old += official(g, 'ret', d) || 0;
+  }
+  return all ? old / all : 0;
+}
+const MIXED = 0.1;
+// Pourquoi le script ne sait-il pas lesquels sont revenus ? avant : arrivés avant lui · mele : trop d'anciens joueurs pris pour des nouveaux ce jour-là.
+function blind(g, c) {
+  const first = g.since ? dayOf(g.since) : -1;
+  if (c > first || knowsOld(g) || tracked(g, c)) return null;
+  return c === first && g.days[c] ? 'mele' : 'avant';
+}
+// Les nouveaux du jour `c` dont le script saura reconnaître le retour. null s'il ne les connaît pas.
+export function tracked(g, c) {
+  const first = g.since ? dayOf(g.since) : Infinity;
+  if (c > first || (c === first && covered(g, c)) || knowsOld(g)) return newcomers(g, c);
+  // Le jour de son arrivée, il connaît ceux qu'il a vus depuis : un ordre de grandeur, si les anciens joueurs y sont rares.
+  return c === first && g.days[c] && c < today() && mixed(g, c) <= MIXED ? { n: g.days[c].nw, about: true, rough: true } : null;
 }
 // Roblox a publié cette journée, et personne n'est venu.
 const empty = (g, d) => has(g, 'dau') && last(g, 'dau') >= d * DAY && !lookup(pts(g, 'dau')).has(d);
-// Part des nouveaux du jour `c` revenus `k` jours plus tard.
-export function comeback(g, c, k) {
+// Combien de nouveaux du jour `c` sont revenus `k` jours plus tard. Une journée finie mais vue en partie est complétée.
+export function backs(g, c, k) {
   const day = counted(g, c + k),
-    n = (newcomers(g, c) || {}).n;
-  if (!day || !n || (c < dayOf(g.since) + (covered(g, dayOf(g.since)) ? 0 : 1) && !knowsOld(g))) return null;
-  const back = k === 30 ? day.r30 : (day.r || [])[k - 1];
-  return back == null ? null : (back / n) * 100;
+    n = day && (k === 30 ? day.r30 : (day.r || [])[k - 1]);
+  if (n == null) return null;
+  const w = c + k < today() ? seenShare(g, c + k) : 1;
+  return w === 1 ? n : w >= SEEN ? n / w : null;
+}
+// La même chose en part des nouveaux de ce jour-là.
+export function comeback(g, c, k) {
+  const back = backs(g, c, k),
+    of = back == null ? null : tracked(g, c);
+  return of && of.n ? (back / of.n) * 100 : null;
 }
 export function computed(g, k, d) {
   const c = counted(g, d);
@@ -193,6 +235,11 @@ export function computed(g, k, d) {
   }
   if (!c) return null;
   const rev = () => {
+    // Acheteurs comptés en cours de route : seulement les Robux gagnés depuis.
+    if (partial(g, d)) {
+      const h = hoursOf(g, 'robH', d);
+      return h.length ? sum(h.map((p) => p[1] * Math.max(0, Math.min(1, (p[0] + HOUR - g.since) / HOUR)))) : null;
+    }
     const o = official(g, 'rev', d);
     return o != null ? o : computed(g, 'rev', d);
   };
@@ -231,7 +278,8 @@ export function computed(g, k, d) {
 }
 const LAG = { d1: 1, d7: 7, d30: 30 };
 export const lagOf = (k) => LAG[k] || 0;
-// Valeur d'un jour, avec sa provenance : roblox · appli · cours (journée pas finie).
+const OTHER = new Set(['rev', 'peak']); // calculés avec les relevés de Roblox, heure par heure : toujours la journée entière
+// Valeur d'un jour, avec sa provenance : roblox · appli · cours (journée pas finie). `part` : compté depuis l'arrivée du script seulement.
 export function val(g, k, d) {
   const off = official(g, k, d),
     app = computed(g, k, d),
@@ -240,7 +288,15 @@ export function val(g, k, d) {
     const v = app != null ? app : off;
     return { d, v, off: null, app: v, src: v == null ? null : 'cours' };
   }
-  return off != null ? { d, v: off, off, app, src: 'roblox' } : { d, v: app, off, app, src: app == null ? null : 'appli' };
+  if (off != null) return { d, v: off, off, app, src: 'roblox' };
+  return { d, v: app, off, app, src: app == null ? null : 'appli', part: app != null && !LAG[k] && !OTHER.has(k) && partial(g, d) };
+}
+// Le même chiffre pour une courbe, un total ou une moyenne de plusieurs jours : une journée vue en partie y est complétée, ou laissée de côté.
+const COUNTS = new Set(['dau', 'nw', 'ret', 'ses', 'pay']);
+function whole(g, k, x) {
+  if (!x.part || x.v == null) return x.v;
+  const w = seenShare(g, x.d);
+  return w < SEEN ? null : COUNTS.has(k) ? x.v / w : x.v;
 }
 
 // ---------- Le retour des nouveaux, jour après jour ----------
@@ -263,8 +319,9 @@ export function returned(g, d, k, of = newcomers(g, d)) {
   if (off != null) return { state: 'fini', v: off, n: size == null ? null : Math.round((off * size) / 100) };
   const v = comeback(g, d, k);
   if (v == null) return { state: open ? 'attend' : 'vide' };
-  const c = counted(g, at);
-  return { state: open ? 'cours' : 'fini', v, n: k === 30 ? c.r30 : c.r[k - 1] };
+  // vu en partie seulement : le nombre de joueurs va avec le total « environ » de la ligne
+  const rough = size != null && tracked(g, d).rough;
+  return { state: open ? 'cours' : 'fini', v, n: Math.round(rough ? (v * size) / 100 : backs(g, d, k)) };
 }
 // Le tableau : une ligne par journée d'arrivée, de la plus ancienne à la plus récente, et la moyenne des journées finies, pesée par le nombre de nouveaux.
 export function returns(g, n, days) {
@@ -353,8 +410,9 @@ export function span(g, k, from, to) {
   const how = AGG[k],
     list = [];
   for (let d = from; d <= to; d++) {
-    const x = val(g, k, d);
-    if (x.v != null && x.src !== 'cours') list.push(x);
+    const x = val(g, k, d),
+      v = whole(g, k, x);
+    if (v != null && x.src !== 'cours') list.push({ ...x, v });
   }
   if (!list.length) return { v: null, n: 0, src: null };
   const v = list.map((x) => x.v),
@@ -368,7 +426,7 @@ export function span(g, k, from, to) {
     let a = 0,
       b = 0;
     for (const x of list) {
-      const w = val(g, how, x.d).v;
+      const w = whole(g, how, val(g, how, x.d));
       if (w > 0) {
         a += x.v * w;
         b += w;
@@ -382,7 +440,7 @@ export function span(g, k, from, to) {
 export function lastKnown(g, k, before = today() - 1) {
   for (let d = before; d > before - 40; d--) {
     const x = val(g, k, d);
-    if (x.v != null && x.src !== 'cours') return d;
+    if (whole(g, k, x) != null && x.src !== 'cours') return d;
   }
   return null;
 }
@@ -412,6 +470,17 @@ const detail = (g, d) => {
   const c = covered(g, d) && g.days[d];
   return c && c.hn && sum(c.hn) >= c.n * 0.95 ? c : null;
 };
+// Les arrivées de cette journée, heure par heure. Celles d'avant le script sont ajoutées d'après le monde présent.
+function arrivals(g, d, f) {
+  const c = g.days[d];
+  if (covered(g, d)) return c && (f === 'hj' || detail(g, d)) ? c[f] : null;
+  const w = partial(g, d) && (f === 'hn' || f === 'hj') && c[f] ? seenShare(g, d) : 0;
+  if (w < SEEN) return null;
+  const from = (g.since % DAY) / HOUR,
+    before = crowd(g, d).map((v, h) => (v + 0.01) * Math.max(0, Math.min(1, from - h))),
+    lost = sum(c[f]) * (1 / w - 1);
+  return c[f].map((v, h) => v + (lost * before[h]) / sum(before));
+}
 // D'habitude, quelle part des retours d'une journée est déjà arrivée à cette heure-ci ?
 export function doneShare(g, field) {
   const t = today(),
@@ -420,14 +489,10 @@ export function doneShare(g, field) {
     part = (list) => shareAt(list, h) - (late ? shareAt(list, late) : 0);
   for (const f of [field, 'hn', 'hj']) {
     const acc = new Array(24).fill(0);
-    for (let d = t - 1; d >= t - 7; d--) {
-      const c = f === 'hj' ? covered(g, d) && g.days[d] : detail(g, d);
-      if (c && c[f]) c[f].forEach((v, i) => (acc[i] += v));
-    }
+    for (let d = t - 1; d >= t - 7; d--) (arrivals(g, d, f) || []).forEach((v, i) => (acc[i] += v));
     if (sum(acc) >= 40) return part(acc);
   }
-  const acc = new Array(24).fill(0);
-  for (const p of hoursOf(g, 'ccuH', t - 1)) acc[Math.floor((p[0] % DAY) / HOUR)] = p[1];
+  const acc = crowd(g, t - 1);
   return sum(acc) ? part(acc) : (h - late) / 24;
 }
 // Où en était ce chiffre hier à la même heure ?
@@ -485,11 +550,13 @@ export function live(g, k) {
       at: fromRoblox ? (g.q[k === 'rev' ? 'robH' : pub ? 'adUsd' : 'ccuH'] || {}).at : c && c.t1 * 1000,
     };
   if (lag && c) {
-    const n = newcomers(g, t - lag),
+    const n = tracked(g, t - lag),
       share = doneShare(g, k === 'd1' ? 'h1' : k === 'd7' ? 'h7' : 'hn');
     out.back = lag === 30 ? c.r30 : (c.r || [])[lag - 1];
     out.base = n && n.n;
     out.about = !!(n && n.about);
+    out.rough = !!(n && n.rough);
+    out.blind = blind(g, t - lag);
     out.none = !n && empty(g, t - lag);
     out.early = dawn();
     if (out.v != null && share > 0 && (!out.early || out.back >= ENOUGH)) out.est = Math.min(100, out.v / share);
@@ -513,18 +580,31 @@ export function live(g, k) {
 // Le chiffre d'un jour choisi. Pour la rétention, c'est celle mesurée ce jour-là : les nouveaux de la veille (J1) ou d'il y a 7 jours (J7).
 export function kpiDay(g, k, d) {
   if (d >= today()) return live(g, k);
-  const c = d - lagOf(k),
+  const lag = lagOf(k),
+    c = d - lag,
     x = val(g, k, c),
     old = val(g, k, c - 1),
-    n = lagOf(k) && x.src === 'appli' ? newcomers(g, c) : null;
-  return { ...x, n: 1, from: c, to: c, about: !!(n && n.about), none: x.v == null && empty(g, c), prev: old.src === 'cours' ? null : old.v };
+    n = lag && x.src === 'appli' ? tracked(g, c) : null;
+  return {
+    ...x,
+    n: 1,
+    from: c,
+    to: c,
+    about: !!(n && (n.about || partial(g, d))),
+    rough: !!(n && n.rough),
+    none: x.v == null && empty(g, c),
+    blind: x.v == null && lag ? blind(g, c) : null,
+    // le début de la journée manque : un total ne se compare pas à celui de la veille
+    prev: old.src === 'cours' || (x.part && COUNTS.has(k)) ? null : whole(g, k, old),
+  };
 }
 // Une semaine de points, un par jour, pour la courbe : { d, v, src, est }.
 export function week(g, k, end) {
   const out = [];
   for (let d = end - 6; d <= end; d++) {
-    const x = kpiDay(g, k, d);
-    if (x.v != null && !x.wait) out.push({ d, v: x.est ?? x.v, src: x.src, now: x.live ? x.v : null });
+    const x = kpiDay(g, k, d),
+      v = x.est ?? whole(g, k, x);
+    if (v != null && !x.wait) out.push({ d, v, src: x.src, now: x.live ? x.v : null });
   }
   return out;
 }
@@ -547,12 +627,12 @@ export function through(g, k, d) {
     list = new Array(24).fill(0);
     for (const p of hoursOf(g, 'robH', d)) list[Math.floor((p[0] % DAY) / HOUR)] = p[1];
   } else {
-    if (!f || !c || !c[f] || !(live || covered(g, d))) return null;
+    if (!f || !c || !c[f]) return null;
     if (f !== 'hj' && !(sum(c.hn) >= c.n * 0.95)) return null;
     list = c[f];
   }
   if (lagOf(k)) {
-    const n = newcomers(g, d - lagOf(k));
+    const n = tracked(g, d - lagOf(k));
     if (!n || !n.n) return null;
     base = n.n / 100;
   }
@@ -565,7 +645,8 @@ export function through(g, k, d) {
       if (k !== 'play') out.push([d * DAY + h * HOUR, v / base]);
       else if (n >= 1) out.push([d * DAY + h * HOUR, v / n / 60]);
     };
-  for (let h = 0; h <= Math.floor(till); h++) add(h);
+  // le jour de son arrivée, le script n'a rien vu avant : la courbe commence là
+  for (let h = k !== 'rev' && partial(g, d) ? Math.floor((g.since % DAY) / HOUR) : 0; h <= Math.floor(till); h++) add(h);
   if (live && till > Math.floor(till)) add(till);
   return out;
 }
@@ -574,8 +655,9 @@ export function curve(g, k, days, withToday) {
   const t = today(),
     out = [];
   for (let d = t - days; d <= t - (withToday ? 0 : 1); d++) {
-    const x = val(g, k, d);
-    if (x.v != null && (withToday || x.src !== 'cours')) out.push([d * DAY, x.v, x.src]);
+    const x = val(g, k, d),
+      v = whole(g, k, x);
+    if (v != null && (withToday || x.src !== 'cours')) out.push([d * DAY, v, x.src]);
   }
   return out;
 }
@@ -588,8 +670,8 @@ export function report(g, d) {
   const lines = BILAN.map((k) => ({ k, ...val(g, k, d - lagOf(k)) }));
   const off = official(g, 'dau', d) != null,
     late = d === today() - 1 && Date.now() % DAY < SETTLE,
-    app = covered(g, d) && !!g.days[d] && !late;
-  return { d, lines, app, off, late, step: d >= today() ? 1 : off ? 3 : app ? 2 : 1 };
+    app = !!g.days[d] && !late;
+  return { d, lines, app, off, late, part: partial(g, d), step: d >= today() ? 1 : off ? 3 : app ? 2 : 1 };
 }
 // Heures (UTC) d'une journée : joueurs présents en moyenne selon le script.
 export const presence = (g, d) => {

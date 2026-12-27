@@ -28,7 +28,7 @@ function phrase(R, d, k) {
   const x = R.list.find((q) => q.d === d),
     c = x && x.c[k - 1];
   if (!c) return '';
-  const base = x.n == null ? `Parmi les nouveaux ${whose(d)}` : `Sur les ${int(x.n)} nouveaux ${whose(d)}`;
+  const base = x.n == null ? `Parmi les nouveaux ${whose(d)}` : `Sur ${x.about ? 'environ' : 'les'} ${int(x.n)} nouveaux ${whose(d)}`;
   switch (c.state) {
     case 'fini':
       return c.n == null ? `${base}, ${pct(c.v)} sont revenus ${after(k)}.` : `${base}, ${came(c.n)} ${after(k)} (${pct(c.v)}).`;

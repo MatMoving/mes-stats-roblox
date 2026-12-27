@@ -27,7 +27,7 @@ import {
   queue,
 } from './data/roblox.js';
 import { pollLive, isLive } from './data/live.js';
-import { pollDays, covered, SETTLE } from './data/day.js';
+import { pollDays, SETTLE } from './data/day.js';
 import { loadCards, loadSignals } from './data/bench.js';
 import { loadEvents, loadFunnels } from './data/events.js';
 import { loadAds, loadPics, adNeeds, split } from './data/pubs.js';
@@ -319,7 +319,7 @@ async function bilan(ids) {
     if ((g.told || 0) < d && Date.now() % DAY > SETTLE) {
       await pollDays(id);
       need(id, ['robH', 'ccuH', 'dau'], 2);
-      if (g.days[d] && covered(g, d)) {
+      if (g.days[d]) {
         if (g.told && !official) done.push(game);
         g.told = d;
         keep(id);

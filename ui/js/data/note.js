@@ -60,10 +60,10 @@ function settle(g, k, got, n) {
     q = x ? (x.v == null ? null : rank(g, k, x, x.n >= 7)) : d != null ? rank(g, k, { v: r.v, from: d, to: d }, true) : null;
   return q ? { ...r, ...q, v: x ? x.v : r.v, m: { ...r.m, mid: q.mid, top: q.top } } : r;
 }
-// Un chiffre d'une journée finie, ou l'estimation de fin de journée si elle est en cours.
+// Un chiffre d'une journée finie, ou l'estimation de fin de journée si elle est en cours. Un simple ordre de grandeur ne compte pas.
 function dayOne(g, k, d) {
   const x = kpiDay(g, k, d);
-  if (x.v == null || x.wait) return null;
+  if (x.v == null || x.wait || x.rough) return null;
   const v = !x.live ? x.v : (x.est ?? (k === 'bounce' || (Date.now() % DAY) / DAY > 0.8 ? x.v : null));
   return v == null ? null : { v, d: x.to };
 }
