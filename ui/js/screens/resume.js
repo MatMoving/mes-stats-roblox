@@ -62,7 +62,8 @@ export const MORE = {
   ses: { name: 'Sessions', icon: 'play', fmt: short, color: C.violet },
   med: { name: 'Session médiane', icon: 'clock', fmt: secs, color: C.violet },
   len: { name: 'Session moyenne', icon: 'timer', fmt: mins, color: C.violet },
-  rev: { name: 'Robux gagnés', icon: 'ventes', fmt: robux, color: C.yellow },
+  rev: { name: 'Robux des ventes', key: 'Robux gagnés', icon: 'ventes', fmt: robux, color: C.yellow }, // key : son nom d'avant, pour garder les réglages
+  rew: { name: 'Récompenses créateur', icon: 'gift', fmt: robux, color: C.aqua, page: 'ventes' },
   pay: { name: 'Acheteurs', icon: 'cart', fmt: int, color: C.magenta },
   peak: { name: 'Pic de joueurs', icon: 'activity', fmt: int, color: C.blue },
   d30: { name: 'Rétention J30', icon: 'trophy', fmt: pct, color: C.green },
@@ -227,6 +228,7 @@ export function moreTile(g, k, P, o = {}) {
     x = figure(g, k, P, o.day),
     c = curve(g, k, 14, false).map((p) => [p[0], p[1]]);
   return tile({
+    key: m.key || m.name,
     name: m.name,
     icon: m.icon,
     color: m.color,
@@ -505,17 +507,22 @@ export function bilanCard(g, d) {
               null,
               lines.map((x) => {
                 const m = infoOf(x.k),
+                  guess = x.k === 'rew' ? '≈ ' : '', // l'application ne compte pas les récompenses : elle les estime
                   e = x.app != null && x.off != null ? apart(x.app, x.off) : null,
                   y = d >= t ? liveOf(g, x.k) : null;
                 return h(
                   'tr',
                   { key: x.k },
                   h('td', null, m.name, lagOf(x.k) ? [' ', h('small', null, `nouveaux du ${dayName(x.d)}`)] : null),
-                  h('td', { class: x.app == null ? 'mu' : '' }, x.app == null ? '—' : x.off != null ? m.fmt(x.app) : h('b', null, m.fmt(x.app))),
+                  h(
+                    'td',
+                    { class: x.app == null ? 'mu' : '' },
+                    x.app == null ? '—' : x.off != null ? m.fmt(x.app) : h('b', null, guess + m.fmt(x.app)),
+                  ),
                   y
                     ? h('td', { class: ahead(y) ? 'soon' : 'mu' }, ahead(y) ? `≈ ${m.fmt(y.est)}` : '—')
                     : [
-                        h('td', { class: x.off == null ? 'mu' : '' }, x.off == null ? '…' : h('b', null, m.fmt(x.off))),
+                        h('td', { class: x.off == null ? 'mu' : '' }, x.off == null ? (guess ? '—' : '…') : h('b', null, m.fmt(x.off))),
                         h('td', { class: 'mu' }, e == null ? '' : e < 0.05 ? 'aucun' : `${nf(1).format(e)} %`),
                       ],
                 );

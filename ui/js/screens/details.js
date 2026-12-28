@@ -19,6 +19,8 @@ import { cohorts, cohortSub } from './cohortes.js';
 import { compare, pathsCard } from './chemins.js';
 import { panel, askOf } from './courbes.js';
 import { salesCard } from './achats.js';
+import { rewardTile, totalTile, rewardsCard } from './primes.js';
+import { devex, RATE } from '../data/argent.js';
 
 const head = (title, text, right) =>
   h(
@@ -366,20 +368,6 @@ export function retention(g) {
   ];
 }
 
-// Robux → dollars : deux taux DevEx existent, Roblox dit lequel s'applique à chaque Robux gagné.
-export function devex(g, from, to) {
-  const r = rows(g, 'revBal');
-  let v = 0,
-    known = 0;
-  for (const s of r)
-    for (const p of s.p)
-      if (p[0] >= from * DAY && p[0] <= to * DAY) {
-        v += p[1] * (/us.?o?18/i.test(s.id) ? 0.0054 : 0.0038);
-        known += p[1];
-      }
-  const all = span(g, 'rev', from, to).v;
-  return all == null ? null : v + Math.max(0, all - known) * 0.0038;
-}
 // Les Robux des 24 dernières heures, et ceux des 24 heures d'avant.
 function last24(g) {
   const end = Math.floor(Date.now() / HOUR) * HOUR,
@@ -398,7 +386,7 @@ function ventes24(g) {
       { class: 'grid', key: 't' },
       tile({
         key: 'rev24',
-        name: 'Robux gagnés',
+        name: 'Robux des ventes',
         icon: 'ventes',
         color: C.yellow,
         help: 'rev',
@@ -413,13 +401,13 @@ function ventes24(g) {
         icon: 'receipt',
         color: C.green,
         help: 'devex',
-        v: x.v == null ? null : x.v * 0.0038,
+        v: x.v == null ? null : x.v * RATE,
         fmt: usd,
         note: '24 dernières heures',
         go: () => openWin('devex'),
       }),
+      rewardTile(g, 1),
       T(g, 'pay'),
-      T(g, 'arpu'),
     ),
     h('div', { class: 'grid k3', key: 'k' }, K(g, 'cvr'), K(g, 'arppu')),
     salesCard(g),
@@ -459,8 +447,10 @@ export function ventes(g) {
     head('Ventes', 'Ce que ton jeu rapporte, part de Roblox déjà enlevée.'),
     h(
       'div',
-      { class: 'grid', key: 't' },
+      { class: 'grid six', key: 't' },
       moreTile(g, 'rev', n),
+      rewardTile(g, n),
+      totalTile(g, n),
       tile({
         name: 'Estimation DevEx',
         icon: 'receipt',
@@ -488,6 +478,7 @@ export function ventes(g) {
             : null,
       ),
     ),
+    rewardsCard(g, n),
     h(
       'div',
       { class: 'cols', key: 'c1' },

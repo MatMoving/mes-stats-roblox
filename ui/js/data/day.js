@@ -9,6 +9,7 @@ import { G, rows, pts, keep, changed, last, has } from './roblox.js';
 import { ADS } from './paths.js';
 import { readMap } from './live.js';
 import { lesson, range } from './apprend.js';
+import { paid, until, given, reckon } from './primes.js';
 
 export const EDGES = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800, 2400, 3600, 5400, 7200, 10800];
 const PCT = new Set(['d1', 'd7', 'd30', 'cvr', 'ptr', 'stick', 'coh', 'd1Src']); // Roblox donne ces taux en fraction : 0,039 = 3,9 %
@@ -145,6 +146,10 @@ export function official(g, k, d) {
       paid = official(g, 'adUsd', d);
     return n && paid ? paid / n : null;
   }
+  if (k === 'rew') {
+    const x = paid(g, d);
+    return x ? x.v : given(g) === 'oui' && d <= until(g) && lookup(pts(g, 'dau')).has(d) ? 0 : null;
+  }
   const p = lookup(series(g, k)).get(d);
   if (p) return PCT.has(k) ? p[1] * 100 : p[1];
   // Roblox n'écrit pas les jours vides : si la journée est publiée, un compteur absent vaut zéro.
@@ -237,6 +242,8 @@ export function computed(g, k, d) {
         h = hoursOf(g, 'ccuH', d);
       return h.length && all[0][0] < d * DAY + HOUR ? Math.max(...h.map((p) => p[1])) : null;
     } // seulement si toute la journée est couverte
+    case 'rew':
+      return reckon(g, d);
     case 'd1':
       return comeback(g, d, 1);
     case 'd7':
@@ -336,7 +343,7 @@ export function guess(g, k, d) {
   return WHOLE.has(k) ? Math.round(v) : PCT.has(k) ? Math.min(100, v) : v;
 }
 
-const OTHER = new Set(['rev', 'peak']); // calculés avec les relevés de Roblox, heure par heure : toujours la journée entière
+const OTHER = new Set(['rev', 'peak', 'rew']); // calculés avec les relevés de Roblox, heure par heure : toujours la journée entière
 // Valeur d'un jour, avec sa provenance : roblox · appli · cours (journée pas finie). `part` : compté depuis l'arrivée du script seulement.
 // off : le chiffre de Roblox · app : ce que l'application avait calculé de son côté
 export function val(g, k, d) {
@@ -444,6 +451,7 @@ const AGG = {
   nw: 'sum',
   ses: 'sum',
   rev: 'sum',
+  rew: 'sum',
   pay: 'sum',
   peak: 'max',
   mau: 'last',
@@ -749,7 +757,7 @@ export function kpiDay(g, k, d) {
     n: 1,
     from: c,
     to: c,
-    about: !!(n && (n.about || partial(g, d))),
+    about: !!(n && (n.about || partial(g, d))) || (k === 'rew' && x.src === 'appli'),
     rough: !!(n && n.rough),
     none: x.v == null && empty(g, c),
     blind: x.v == null && lag ? blind(g, c) : null,
@@ -871,7 +879,7 @@ export const accuracy = (g, n = 14) =>
 
 // ---------- Le bilan de la journée ----------
 export const SETTLE = 6 * MIN; // après minuit, le temps que les serveurs envoient leurs derniers comptes
-export const BILAN = ['dau', 'nw', 'ses', 'play', 'med', 'd1', 'd7', 'pay', 'cvr', 'rev'];
+export const BILAN = ['dau', 'nw', 'ses', 'play', 'med', 'd1', 'd7', 'pay', 'cvr', 'rev', 'rew'];
 // Où en est la journée `d` : 1 comptée, 2 calculée par l'application, 3 confirmée par Roblox.
 export function report(g, d) {
   const lines = BILAN.map((k) => ({ k, ...val(g, k, d - lagOf(k)) }));

@@ -6,6 +6,9 @@
 ;
 ; Le compte, la clé et les chiffres sont dans un autre dossier : rien ici n'y touche.
 ; Première installation, ou retour à une version plus ancienne : les pages habituelles s'affichent.
+;
+; À la fin, Windows est prévenu que l'icône a pu changer : il la garde en mémoire, et la barre des tâches
+; pouvait montrer l'ancien logo après une mise à jour.
 
 ; Appelée par NSIS juste avant la première page.
 !define MUI_CUSTOMFUNCTION_GUIINIT MiseAJourDirecte
@@ -63,6 +66,12 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; SHChangeNotify : « cet élément a changé » (0x2000) pour le programme et son raccourci épinglé, puis « relis les icônes » (0x08000000).
+  ; 0x3000 : sans attendre la réponse des fenêtres ouvertes.
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x3005, w "$INSTDIR\${MAINBINARYNAME}.exe", p 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x3005, w "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${PRODUCTNAME}.lnk", p 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x3000, p 0, p 0)'
+
   ; Lancé par l'application (/R), l'installateur la rouvre déjà lui-même : ici, seulement quand il a été ouvert à la main.
   ${If} $MajDirecte = 1
     nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""

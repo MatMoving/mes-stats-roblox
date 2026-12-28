@@ -94,7 +94,7 @@ export const HELP = {
     'Compté par le script sur la première session de chaque nouveau joueur.',
   ],
   rev: [
-    'Robux gagnés',
+    'Robux des ventes',
     'Ce qui te revient, une fois la part de Roblox enlevée (30 %).',
     'Somme des ventes de la journée. Avant le chiffre officiel, l’appli additionne les ventes données par Roblox heure par heure.',
   ],
@@ -111,10 +111,20 @@ export const HELP = {
     'Chaque pass ou produit acheté dans ton jeu, dès qu’il est vendu. « + » : ce qui te revient, une fois les 30 % de Roblox enlevés.',
     'Le script note le prix affiché. Dans certains pays, Roblox baisse les prix tout seul : « ≈ » veut dire que le montant est estimé d’après le niveau de prix du joueur. Un achat fait sur la page du jeu, un serveur privé ou un abonnement n’apparaît pas ici ; il est dans les totaux de Roblox.',
   ],
+  rew: [
+    'Récompenses créateur',
+    'Des Robux que Roblox te donne en plus de tes ventes, quand les bons joueurs restent dans ton jeu.',
+    '5 Robux par jour pour chaque dépensier actif (au moins 9,99 $ dépensés sur Roblox en 60 jours) qui joue 10 minutes, si ton jeu est dans les trois premiers qu’il lance ce jour-là. Et 35 % des premiers achats des joueurs que tu amènes sur Roblox, si ton compte est vérifié et que ton jeu garde 100 joueurs par jour en moyenne. Compté par Roblox, publié un à deux jours après, bloqué 60 jours.',
+  ],
+  tot: [
+    'Total gagné',
+    'Tes ventes et tes récompenses créateur, ensemble.',
+    'Les ventes sont comptées une fois la part de Roblox enlevée. Un « ≈ » devant le total veut dire que Roblox n’a pas donné les récompenses et que l’appli les estime.',
+  ],
   devex: [
     'Estimation DevEx',
     'Ce que ces Robux vaudraient en argent si tu les convertissais avec DevEx.',
-    'Au taux normal de Roblox (0,0038 $ par Robux gagné), et au taux supérieur (0,0054 $) pour les achats de joueurs américains de 18 ans et plus, quand Roblox les signale. Avant impôts et frais.',
+    'Ventes et récompenses créateur, au taux normal de Roblox (0,0038 $ par Robux gagné), et au taux supérieur (0,0054 $) pour les achats de joueurs américains de 18 ans et plus, quand Roblox les signale. Avant impôts et frais.',
   ],
   ptr: [
     'Clics depuis l’accueil',

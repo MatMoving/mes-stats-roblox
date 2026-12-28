@@ -9,6 +9,7 @@ import {
   open,
   need,
   NEEDS,
+  calm,
   NOTE,
   ADVICE,
   onData,
@@ -32,6 +33,7 @@ import { pollSales } from './data/achats.js';
 import { loadCards, loadSignals } from './data/bench.js';
 import { loadEvents, loadFunnels } from './data/events.js';
 import { loadAds, loadPics, adNeeds, split } from './data/pubs.js';
+import { asks } from './data/primes.js';
 import { icon } from './ui/icons.js';
 import { logo } from './ui/logo.js';
 import { btn, toast } from './ui/parts.js';
@@ -343,6 +345,7 @@ function tick() {
       every('pics' + id, 15e3, () => loadPics(id));
     }
     for (const k of ['ventes', 'retention', 'joueurs', 'arrivees', 'pubs']) need(id, NEEDS[k], 6);
+    need(id, asks(g), page === 'ventes' ? 0 : 6); // récompenses créateur, ou de quoi les estimer
     if (page === 'resume' && cfg.period === 1) needDay(id, dayShown(g));
     every('live' + id, page === 'direct' ? cfg.pace * 1e3 : Math.max(20, cfg.pace) * 1e3, () => pollLive(id));
     every('days' + id, page === 'resume' || page === 'direct' ? 15e3 : MIN, () => pollDays(id));
@@ -359,6 +362,7 @@ function tick() {
     for (const id of ids) {
       if (!G(id).ready) continue;
       need(id, NEEDS.jeux, 4);
+      if (calm()) need(id, asks(G(id)), 8);
       need(id, NOTE, 7);
       every('live' + id, 60e3, () => pollLive(id));
       every('days' + id, 5 * MIN, () => pollDays(id));

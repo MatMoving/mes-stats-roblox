@@ -24,13 +24,15 @@ export const hideOf = (key) => ({
 });
 // Plusieurs courbes à comparer, avec leur total en option.
 export function compare(key, list, from, to, o = {}) {
-  const series = list.map((x) => ({ id: x.id, name: x.name, color: x.color, p: filled(x.p, from, to, o.step) }));
+  // `to` : une courbe publiée plus tard que les autres s'arrête à son dernier jour, elle ne tombe pas à zéro
+  const series = list.map((x) => ({ id: x.id, name: x.name, color: x.color, p: filled(x.p, from, Math.min(to, x.to ?? to), o.step) })),
+    all = Math.min(...series.map((q) => q.p.length)); // le total s'arrête au dernier jour connu de tous
   if (series.length > 1)
     series.push({
       id: 'total',
       name: 'Total',
       color: INK,
-      p: series[0].p.map(([t], i) => [t, series.reduce((a, q) => a + q.p[i][1], 0)]),
+      p: series[0].p.slice(0, all).map(([t], i) => [t, series.reduce((a, q) => a + q.p[i][1], 0)]),
     });
   return chart({ hub: true, h: 250, dom: [from, to], fmt: short, axis: short, hide: hideOf(key), series, ...o });
 }

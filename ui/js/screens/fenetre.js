@@ -7,9 +7,9 @@ import { slot } from '../ui/names.js';
 import { HELP } from '../ui/help.js';
 import { S, redraw, onWin, closeWin, openPage } from '../core/nav.js';
 import { me } from '../core/store.js';
-import { MIN, HOUR, DAY, today, dayOf, dayName, clock, int, short, secs, mins, pct, usd } from '../core/format.js';
+import { MIN, HOUR, DAY, today, dayOf, dayName, clock, int, short, secs, mins, pct, usd, robux } from '../core/format.js';
 import { G, pts, has, need } from '../data/roblox.js';
-import { through, curve, thin, ahead } from '../data/day.js';
+import { through, thin, ahead } from '../data/day.js';
 import { rank, marks, loadSignals, phrase } from '../data/bench.js';
 import { playersNow, flow, isLive, sinceGap } from '../data/live.js';
 import { endOf } from '../data/paths.js';
@@ -35,6 +35,9 @@ import {
 import { liveMedian, serverTable } from './direct.js';
 import { SIGNALS, signalOf } from './details.js';
 import { noteDetail, feedNote } from './potentiel.js';
+import { rewardsBody, totalBody } from './primes.js';
+import { earned, rough, RATE } from '../data/argent.js';
+import { asks } from '../data/primes.js';
 
 // ---------- De quoi parle la fenêtre ----------
 // { name, icon, color, help, fmt, axis, spans, first, cuts, page, type }
@@ -102,6 +105,17 @@ export function plan(w) {
       page: 'ventes',
       sum: true,
     };
+  if (k === 'rew' || k === 'tot')
+    return {
+      ...(k === 'rew' ? infoOf('rew') : { name: 'Total gagné', icon: 'wallet', color: C.orange, fmt: robux }),
+      help: k,
+      type: k,
+      spans: DAY_SPANS,
+      first: 'j30',
+      cuts: [],
+      page: 'ventes',
+      sum: true,
+    };
   if (k === 'vote')
     return { name: 'Avis positifs', icon: 'avis', color: C.green, help: 'vote', fmt: pct, type: 'vote', spans: [], cuts: [], page: 'avis' };
   if (k.startsWith('ev:'))
@@ -146,8 +160,7 @@ export function feed() {
   const w = S.win;
   if (!w) return;
   if (w.k.startsWith('all:')) {
-    const keys = w.k === 'all:ccu' ? ['ccuH', 'peakD'] : ['robH', 'rev'];
-    for (const x of me().games) need(x.universeId, keys, 1);
+    for (const x of me().games) need(x.universeId, w.k === 'all:ccu' ? ['ccuH', 'peakD'] : ['robH', 'rev', ...asks(G(x.universeId))], 1);
     return;
   }
   if (w.k === 'note') return feedNote(w.id);
@@ -164,6 +177,8 @@ export function feed() {
 onWin(feed);
 
 function otherBody(g, w, p, span) {
+  if (p.type === 'rew') return rewardsBody(g, SPAN[span].n, tall());
+  if (p.type === 'tot') return totalBody(g, SPAN[span].n, tall());
   if (p.type === 'flux') {
     const f = flow(g, span === 'h24' ? 1440 : 180);
     if (f.j.length < 3)
@@ -211,12 +226,12 @@ function otherBody(g, w, p, span) {
   }
   if (p.type === 'devex') {
     const n = SPAN[span].n,
-      l = curve(g, 'rev', n, false).map((x) => [x[0], x[1] * 0.0038]);
+      l = earned(g, n).map((x) => [x[0], x[1] * RATE]);
     return l.length
       ? {
           node: single({ ...p, p: l, name: 'Estimation' }),
           stats: statsOf(l, { ...p, when: (x) => dayName(dayOf(x)) }),
-          note: 'Calculé avec le taux DevEx le plus bas (0,0038 $ par Robux). Les Robux de certains joueurs américains majeurs valent plus.',
+          note: 'Ventes et récompenses créateur, au taux DevEx le plus bas (0,0038 $ par Robux). Les Robux de certains joueurs américains majeurs valent plus.',
         }
       : { empty: true };
   }
@@ -260,14 +275,7 @@ function otherBody(g, w, p, span) {
         id: x.universeId,
         name: x.name,
         color: slot(i),
-        p:
-          w.k === 'all:ccu'
-            ? span === 's24'
-              ? pts(y, 'ccuH')
-              : pts(y, 'peakD')
-            : span === 's24'
-              ? pts(y, 'robH')
-              : curve(y, 'rev', SPAN[span].n, false),
+        p: w.k === 'all:ccu' ? (span === 's24' ? pts(y, 'ccuH') : pts(y, 'peakD')) : span === 's24' ? pts(y, 'robH') : earned(y, SPAN[span].n),
       };
     }),
     step = span === 's24' ? HOUR : DAY,
@@ -290,6 +298,12 @@ function otherBody(g, w, p, span) {
       whole: true,
       tipX: span === 's24' ? moment : null,
     }),
+    note:
+      w.k === 'all:ccu'
+        ? ''
+        : span === 's24'
+          ? 'Ventes seulement : les récompenses créateur arrivent un à deux jours après.'
+          : `Ventes et récompenses créateur${games.some((x) => rough(G(x.universeId))) ? ' (estimées, Roblox ne les donne pas encore)' : ''}.`,
     parts: h(
       'div',
       { class: 'sub' },
@@ -354,7 +368,7 @@ function headline(g, w, p) {
       .filter((v) => v != null);
     return { v: l.length ? l.reduce((a, b) => a + b, 0) : null, live: true, note: 'en ce moment, tous jeux confondus' };
   }
-  if (['devex', 'vote', 'event'].includes(p.type)) return {};
+  if (['devex', 'vote', 'event', 'rew', 'tot'].includes(p.type)) return {};
   const k = w.k === 'peak' ? 'peak' : p.base,
     d = w.day != null ? w.day : dayShown(g),
     x = figure(g, k, 1, d),

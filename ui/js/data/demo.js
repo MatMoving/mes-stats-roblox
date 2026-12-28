@@ -2,6 +2,7 @@
 // Sert à montrer l'application sans clé, et à la tester. Aucun de ces chiffres n'est réel.
 import { DAY, HOUR, MIN, today } from '../core/format.js';
 import { EDGES } from './day.js';
+import { share as kept, HOLD } from './primes.js';
 
 const hash = (t) => {
   let h = 2166136261;
@@ -196,6 +197,7 @@ const DAILY = {
   AveragePlayTimeMinutesPerDAU: (t) => t.play,
   AverageSessionLengthMinutes: (t) => t.len,
   DailyRevenue: (t) => t.rev,
+  PayoutRobuxV2: () => 0, // donné par source, plus bas
   PayingUsers: (t) => t.pay,
   PayingUsersCVR: (t) => t.cvr / 100,
   AverageRevenuePerPayingUser: (t) => (t.pay ? t.rev / t.pay : null),
@@ -463,6 +465,9 @@ const SPLIT = {
   ProductKey: PRODUCTS.map(([n, , , p], i) => [String(3300000 + i), p, 1, n]),
   FirstPlayAcquisitionSource: SOURCES.map(([v, p, q]) => [v, p, q]),
 };
+// Les dépensiers actifs inventés : combien viennent, et combien de minutes ils jouent.
+const actives = (g, d, t) => Math.round(t.dau * 0.068 * wob(g.id + 'ac' + d, 0.2)),
+  activeTime = (g, d, t) => t.play * 1.15 * wob(g.id + 'at' + d, 0.12);
 const RATES = /^Average|^Forward|CVR$|P50$|FrameRate|FpsAvg|PlayThrough|Stickiness/;
 function metrics(g, b) {
   if (AD_FIELD[b.metric]) return adMetrics(g, b);
@@ -476,7 +481,7 @@ function metrics(g, b) {
     if (points.length)
       values.push({
         breakdowns: value == null ? [] : [{ dimension: by, value, displayValue: displayValue || '' }],
-        dataPoints: points.map(([t, v]) => ({ time: new Date(t).toISOString(), value: v })),
+        dataPoints: points.map(([t, v, status]) => ({ time: new Date(t).toISOString(), value: v, ...(status ? { status } : {}) })),
       });
   };
   const eachDay = (fn, lag = LAG[m] || 0) => {
@@ -588,6 +593,30 @@ function metrics(g, b) {
           v,
           eachDay((t, d) => (RATES.test(m) ? f(t, g, d) * q : Math.round(f(t, g, d) * mixOf(g, d)[i][1] * wob(g.id + v + d, 0.13)))),
         ),
+      );
+      return values;
+    }
+    if (by === 'CreatorRewardsDailySource') {
+      // publiées un jour après le reste, et validées au bout de 60 jours
+      const gifts = (id, f) =>
+        push(
+          id,
+          eachDay((t, d) => f(t, d), 1).map(([t, v]) => [t, v, t / DAY > today() - HOLD ? 'Projected' : 'Valid']),
+        );
+      gifts('DailyEngagements', (t, d) => 5 * Math.round(actives(g, d, t) * kept(activeTime(g, d, t)) * wob(g.id + 'pr' + d, 0.3)));
+      gifts('Signups', (t, d) => (rnd(g.id + 'su' + d) > 0.86 ? Math.round(rnd(g.id + 'sv' + d) * 0.05 * t.rev) + 28 : 0));
+      gifts('Reactivations', (t, d) => (rnd(g.id + 're' + d) > 0.95 ? 28 : 0));
+      return values;
+    }
+    if (by === 'UserSegmentationPlatformSpenderStatus') {
+      const time = m === 'AveragePlayTimeMinutesPerDAU';
+      push(
+        'ActiveSpender',
+        eachDay((t, d) => (time ? activeTime(g, d, t) : actives(g, d, t))),
+      );
+      push(
+        'OtherSpender',
+        eachDay((t, d) => (time ? t.play : t.dau - actives(g, d, t))),
       );
       return values;
     }

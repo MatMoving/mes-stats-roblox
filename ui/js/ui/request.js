@@ -59,6 +59,7 @@ const SAME = {
   note: ['note', 'potentiel', 'score'],
   avis: ['avis', 'pouces', 'votes'],
   achat: ['acheteur', 'acheteurs', 'achats'],
+  prime: ['recompense', 'recompenses', 'reward', 'rewards', 'prime', 'primes', 'creator', 'createur'],
   nouveau: ['nouveau', 'nouveaux'],
   arrivee: ['arrivee', 'arrivees', 'source', 'sources', 'chemin'],
   ia: ['ia', 'question', 'questions'],

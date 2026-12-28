@@ -168,9 +168,10 @@ const at = (p, x) => {
 let uid = 0;
 
 /* Un graphique complet.
-   series : [{ id, name, color, p: [[x, y, provenance?, plus?]], area?, ghost?, guide?, soon?, dots? }]
+   series : [{ id, name, color, p: [[x, y, provenance?, plus?]], area?, fill?, ghost?, guide?, soon?, wait?, dots? }]
      guide : ligne de repère qui bouge avec les jours · dots : couleur de chaque point · « cours » : dernier point relié en pointillés
      soon : une prévision, tracée en points ronds avec un bout creux
+     wait : un vrai chiffre que Roblox peut encore changer, tracé en tirets · fill : remplir sous la courbe même s'il y en a plusieurs
      plus : { now } le point est une prévision, et voilà ce qui est compté pour l'instant · { app } ce que l'application avait calculé
    type : line (par défaut) · bars · stack · mirror (arrivées vers le haut, départs vers le bas)
    x : day · hour · minute        dom : bornes de l'axe horizontal
@@ -356,7 +357,7 @@ export function chart(o) {
             runs = pieces(solid, g.p.get(q.id), o.gap),
             d = runs.map((r) => (r.length > 1 ? path(r) : `M${r[0][0].toFixed(1)},${r[0][1].toFixed(1)}h.01`)).join(''),
             z = solid[solid.length - 1];
-          if (q.area !== false && !q.ghost && list.filter((x) => !x.ghost && !x.guide && !x.soon).length === 1)
+          if (q.area !== false && !q.ghost && (q.fill || list.filter((x) => !x.ghost && !x.guide && !x.soon).length === 1))
             kids.push(
               s('path', {
                 d: runs.map((r) => (r.length > 1 ? `${path(r)}L${r[r.length - 1][0]},${Y(0)}L${r[0][0]},${Y(0)}Z` : '')).join(''),
@@ -367,7 +368,7 @@ export function chart(o) {
           kids.push(
             s('path', {
               d,
-              class: q.ghost ? 'ln gh' : 'ln' + (o.hub ? ' hb' : '') + (hot && q.id === hot ? ' hot' : ''),
+              class: q.ghost ? 'ln gh' : 'ln' + (q.wait ? ' wt' : '') + (o.hub ? ' hb' : '') + (hot && q.id === hot ? ' hot' : ''),
               stroke: q.color,
               'vector-effect': 'non-scaling-stroke',
             }),
@@ -627,7 +628,7 @@ export function chart(o) {
       go(420);
     };
     function head() {
-      const many = o.series.filter((q) => !q.guide).length > 1;
+      const many = o.series.filter((q) => !q.guide).length > 1 || o.series.some((q) => q.wait); // des tirets seuls s'expliquent aussi
       svg.setAttribute('aria-label', o.title || o.series.map((q) => q.name).join(', '));
       legend.className = o.hub || o.under ? 'legend under' : 'legend';
       legend.replaceChildren(
@@ -651,7 +652,7 @@ export function chart(o) {
                       if (o.hub && e.pointerType === 'mouse') light(null);
                     },
                   },
-                  o.hub || q.soon
+                  o.hub || q.soon || q.wait
                     ? s(
                         'svg',
                         { width: 26, height: 12, viewBox: '0 0 26 12', 'aria-hidden': 'true' },
@@ -663,9 +664,9 @@ export function chart(o) {
                           stroke: q.color,
                           'stroke-width': q.soon ? 3 : 2.4,
                           'stroke-linecap': 'round',
-                          'stroke-dasharray': q.soon ? '0 6' : null,
+                          'stroke-dasharray': q.soon ? '0 6' : q.wait ? '5 5' : null,
                         }),
-                        q.soon ? null : s('path', { d: form(q.color, 13, 6, 3.6), fill: q.color }),
+                        q.soon || q.wait ? null : s('path', { d: form(q.color, 13, 6, 3.6), fill: q.color }),
                       )
                     : h('i', { class: q.ghost ? 'gh' : '', style: `background:${q.color}` }),
                   h('span', null, q.name),

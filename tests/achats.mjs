@@ -20,12 +20,16 @@ const ok = (name, cond, info) => {
 // ---------- Dans le jeu : chaque achat est noté une fois, et une seule ----------
 // Un serveur sur trois a le script seul, les deux autres ont aussi le petit script, lancé avant ou après.
 const noted = sim.achats.liste.l,
-  key = (x) => [x.t, x.k, x.id, x.p ?? 0, (x.r ?? 1).toFixed(2)].join('/'),
+  key = (x) => [x.t, x.k, x.id, x.p ?? 0].join('/'),
   want = sim.vendus.slice(-40).map(key).sort();
 ok('les 40 derniers achats, sans oubli ni doublon', JSON.stringify(noted.map(key).sort()) === JSON.stringify(want), [
   sim.vendus.length,
   noted.length,
 ]);
+// La part payée se demande à Roblox à part : si la simulation le fait échouer deux fois de suite, l'achat est noté sans elle.
+const part = new Map(sim.vendus.map((x) => [key(x), (x.r ?? 1).toFixed(2)])),
+  off = noted.filter((x) => (x.r ?? 1).toFixed(2) !== part.get(key(x)));
+ok('la part payée est juste, ou absente après une panne', off.length <= 2 && off.every((x) => x.r === undefined), off.length);
 ok('chacun a son numéro', new Set(noted.map((x) => x.u)).size === 40);
 const long = noted.find((x) => x.id === 13);
 ok('un nom trop long est coupé entre deux lettres', !long || ([...long.n].length === 60 && !long.n.includes('\ufffd')), long && long.n.length);

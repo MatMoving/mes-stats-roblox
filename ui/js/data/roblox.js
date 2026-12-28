@@ -52,6 +52,13 @@ export const CAT = {
   revBal: day('DailyRevenue', { by: 'BalanceType', n: 34 }),
   prod7: total('ItemMonetizationRevenue', 'ProductKey', 7, { limit: 10, now: true }),
   prod30: total('ItemMonetizationRevenue', 'ProductKey', 30, { limit: 10, now: true }),
+  // Récompenses créateur. `soft` : ce chiffre n'est pas dans la liste publique, un refus ne veut pas dire que la clé est mauvaise.
+  // `est` : on garde aussi les valeurs « Projected », Roblox ne les valide que des semaines plus tard.
+  // Trois essais : par type, puis le total seul, puis de quoi l'estimer.
+  rew: day('PayoutRobuxV2', { by: 'CreatorRewardsDailySource', n: 125, est: true, soft: true, or: ['rewT'] }),
+  rewT: day('PayoutRobuxV2', { n: 125, est: true, soft: true, or: ['actN', 'actT'] }),
+  actN: day('DailyActiveUsers', { by: 'UserSegmentationPlatformSpenderStatus' }),
+  actT: day('AveragePlayTimeMinutesPerDAU', { by: 'UserSegmentationPlatformSpenderStatus' }),
   ptr: day('RFYPlayThroughRate'),
   src: day('DailyActiveUsers', { by: 'AcquisitionSource', n: 34 }),
   srcNew: day('UniqueUsersWithPlaySessions', { by: 'AcquisitionSource', f: NEW, n: 34 }),
@@ -113,7 +120,7 @@ export const NEEDS = {
   direct: ['ccuM', 'medM', 'fpsM', 'crashM', 'ccuH', 'robH', 'verM', 'cfpsM'],
   joueurs: ['dau', 'nouv', 'ses', 'play', 'len', 'peakD', 'medD', 'first', 'plat', 'mau', 'stick', 'pays'],
   retention: ['d1', 'd7', 'd30', 'coh', 'nouv', 'dau', 'd1Src', 'srcNew', 'first'],
-  ventes: ['rev', 'pay', 'cvr', 'arppu', 'arpu', 'robH', 'prod7', 'prod30', 'revSrc', 'revBal', 'dau'],
+  ventes: ['rev', 'rew', 'pay', 'cvr', 'arppu', 'arpu', 'robH', 'prod7', 'prod30', 'revSrc', 'revBal', 'actN', 'dau'],
   arrivees: ['src', 'srcNew', 'imp', 'ptr', 'd1Src', 'playSrc', 'nouv', 'adUsd', 'adClic', 'adVue', 'pays'],
   pubs: ['adUsd', 'adVue', 'adClic', 'adsU', 'adsV', 'adsC', 'srcNew', 'adLife', 'src', 'thVue', 'thJeu', 'thTaux'],
   avis: [],
@@ -273,7 +280,11 @@ async function finish(first, key) {
     r = await net('GET', `${API}/${String(r.json.path).replace(/^\/+/, '')}`, { key });
     if (!r.ok && r.status !== 202) throw httpError(r.status, r.json);
   }
-  if (r.json.error) throw new Error(r.json.error.message || 'erreur ' + (r.json.error.code || ''));
+  if (r.json.error) {
+    const e = new Error(r.json.error.message || 'erreur ' + (r.json.error.code || ''));
+    e.code = Number(r.json.error.code) || 0;
+    throw e;
+  }
   if (r.json.done === false) throw new Error('réponse pas encore prête');
   return r.json.response || {};
 }
@@ -371,6 +382,9 @@ function pump() {
   pump();
 }
 
+// La dernière minute a-t-elle été calme ? Une question qui peut attendre ne prend pas la place des chiffres qu'on regarde.
+export const calm = () => isDemo() || (!lane.jobs.length && lane.sent.filter((t) => Date.now() - t < 60e3).length < 5);
+
 // ---------- Fraîcheur ----------
 // Un chiffre « par jour » n'est redemandé que s'il manque la dernière journée ou s'il est ancien.
 // C'est l'arrivée des joueurs de la veille (dau) qui annonce que Roblox a publié ses chiffres officiels.
@@ -405,7 +419,7 @@ export function want(id, key, pr) {
     try {
       const r = await askMetric(p.key, id, bodyOf(CAT[key], Date.now(), q.cut));
       // Un chiffre du jour encore « projeté » n'est pas un chiffre officiel : on attend le vrai.
-      if (CAT[key].g === 'OneDay' && !CAT[key].every) for (const x of r) x.p = x.p.filter((y) => y[2] !== 'Projected');
+      if (CAT[key].g === 'OneDay' && !CAT[key].every && !CAT[key].est) for (const x of r) x.p = x.p.filter((y) => y[2] !== 'Projected');
       const before = key === 'dau' ? last(g, 'dau') : 0;
       q.r = CAT[key].by ? r : r.slice(0, 1);
       q.at = Date.now();
@@ -422,9 +436,10 @@ export function want(id, key, pr) {
       } // réponse trop lourde pour Roblox : on demande moins de jours
       if (e.status === 429 && e.code !== 3000) throw e;
       q.err = String(e.message || e);
-      q.bad = e.status === 400;
+      // Refusé pour de bon, ou simple panne ? (2001 : « champ inconnu », même quand il arrive dans une réponse 200)
+      q.bad = e.status === 400 || (!!CAT[key].soft && (e.status ? [401, 403, 404].includes(e.status) : e.code === 2001));
       if (q.bad && CAT[key].or) need(id, CAT[key].or, pr - 1); // découpage refusé : la question de secours passe devant
-      if (e.status === 401 || e.status === 403) {
+      if (!CAT[key].soft && (e.status === 401 || e.status === 403)) {
         g.auth = e.status;
         g.authAt = Date.now();
         lane.jobs = lane.jobs.filter((j) => !j.tag.startsWith(id + '/'));

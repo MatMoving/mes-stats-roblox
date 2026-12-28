@@ -30,6 +30,11 @@ const RULES = {
     [/vr/i, 'Casque VR', C.magenta],
     [/unknown|other/i, 'Autre', C.violet],
   ],
+  prime: [
+    [/^daily/i, 'Engagement quotidien', C.aqua],
+    [/^signup|^new/i, 'Nouveaux sur Roblox', C.violet],
+    [/^react/i, 'De retour sur Roblox', C.blue],
+  ],
   vente: [
     [/pass/i, 'Passes', C.blue],
     [/devprod|product/i, 'Produits', C.orange],

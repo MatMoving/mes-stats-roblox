@@ -10,9 +10,9 @@ import { S, redraw, openGame, openWin, go } from '../core/nav.js';
 import { DAY, HOUR, today, dayOf, int, short, robux, usd } from '../core/format.js';
 import { G, pts, has } from '../data/roblox.js';
 import { playersNow, isLive } from '../data/live.js';
-import { kpi, val, curve } from '../data/day.js';
+import { kpi } from '../data/day.js';
 import { lastRank } from '../data/bench.js';
-import { devex } from './details.js';
+import { devex, earned, bonus, rough } from '../data/argent.js';
 import { KEYS, dots6 } from './resume.js';
 import { compare } from './chemins.js';
 import { notePill } from './potentiel.js';
@@ -96,27 +96,27 @@ export function jeux() {
     },
     order = gamesOrder(),
     ranked = cfg.sort === 'moi' ? order.map((x) => list.find((y) => y.x === x)) : [...list].sort(by[cfg.sort] || by.live);
+  // ventes et récompenses créateur des `n` derniers jours
   const week = (n) =>
       total(
         list.map(({ g }) => {
-          let s = 0,
-            any = false;
-          for (let d = t - n; d < t; d++) {
-            const v = val(g, 'rev', d).v;
-            if (v != null) {
-              s += v;
-              any = true;
-            }
-          }
-          return any ? s : null;
+          const l = earned(g, n);
+          return l.length ? l.reduce((a, p) => a + p[1], 0) : null;
         }),
       ),
     money = (n) => total(list.map(({ g }) => devex(g, t - n, t - 1))),
-    est = (v) => (v == null ? '' : `environ ${usd(v)} avec DevEx`);
+    // « ≈ » dès que les récompenses d'un des jeux sont estimées
+    guess = list.some(({ g }) => rough(g) && bonus(g, 30) > 0),
+    about = (v) => (guess && v != null ? '≈ ' : '') + robux(v == null ? v : Math.round(v)),
+    note = (n) => {
+      const v = money(n),
+        b = total(list.map(({ g }) => bonus(g, n)));
+      return v == null ? 'en attente de Roblox…' : `${b ? `dont ${about(b)} de récompenses, ` : ''}environ ${usd(v)} avec DevEx`;
+    };
   const w7 = week(7),
     w30 = week(30),
     hours = merge(list.map((x) => x.hours)),
-    days = merge(list.map(({ g }) => curve(g, 'rev', 30, false)));
+    days = merge(list.map(({ g }) => earned(g, 30)));
   return [
     h(
       'div',
@@ -161,8 +161,8 @@ export function jeux() {
         color: C.yellow,
         help: 'devex',
         v: w7,
-        fmt: robux,
-        note: est(money(7)) || 'en attente de Roblox…',
+        fmt: about,
+        note: note(7),
         spark: days.length > 6 ? spark(days.slice(-7), C.yellow) : null,
       }),
       tile({
@@ -172,8 +172,8 @@ export function jeux() {
         color: C.yellow,
         help: 'devex',
         v: w30,
-        fmt: robux,
-        note: est(money(30)) || 'en attente de Roblox…',
+        fmt: about,
+        note: note(30),
         spark: days.length > 6 ? spark(days, C.yellow) : null,
       }),
     ),
@@ -276,7 +276,12 @@ export function jeux() {
               : h('div', { class: 'skel tall' }),
           ),
           card(
-            { key: 'cr', icon: 'ventes', title: 'Robux par jour, tous mes jeux', sub: '30 derniers jours' },
+            {
+              key: 'cr',
+              icon: 'ventes',
+              title: 'Robux par jour, tous mes jeux',
+              sub: `Ventes et récompenses créateur${guess ? ' (estimées)' : ''}, 30 derniers jours`,
+            },
             days.length
               ? compare(
                   'jeuxR',
@@ -284,7 +289,7 @@ export function jeux() {
                     id: x.x.universeId,
                     name: x.x.name,
                     color: x.color,
-                    p: curve(x.g, 'rev', 30, false).map((q) => [q[0], q[1]]),
+                    p: earned(x.g, 30),
                   })),
                   (dayOf(days[days.length - 1][0]) - 29) * DAY,
                   days[days.length - 1][0],

@@ -1152,6 +1152,37 @@ body.bare.roomy #view {
   color: var(--mut);
   text-align: right;
 }
+.plan.lock {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  margin: 0 0 16px;
+  padding: 9px 12px;
+}
+.wstats + .plan.lock {
+  margin: 14px 0 0;
+}
+.plan.lock strong {
+  color: var(--ink);
+}
+.plan.lock .ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--mut);
+}
+.cols2 {
+  display: grid;
+  gap: 0 32px;
+}
+@media (min-width: 900px) {
+  .cols2 {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  }
+}
+@media (max-width: 719px) {
+  .grid:not(.k3) > .tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
 .tile:not(.kpi) .plan {
   padding: 4px 9px;
   font-size: 12px;
@@ -1942,6 +1973,7 @@ kbd {
   margin: -6px 0 12px;
 }
 .sub > .chartbox + .note,
+.sub > .hbars + .note,
 .sub > .near + .note {
   margin: 10px 0 0;
 }
@@ -2877,6 +2909,18 @@ body.locked {
 .wstats .fig b {
   font-size: 19px;
 }
+@media (max-width: 430px) {
+  .wstats {
+    gap: 8px;
+  }
+  .wstats .fig {
+    padding: 11px 10px;
+  }
+  .wstats .fig b {
+    font-size: 17.5px;
+    white-space: nowrap;
+  }
+}
 .wstats .fig small + b + small {
   font-size: 12.5px;
 }
@@ -3316,6 +3360,26 @@ code {
 .banner.slim .btn {
   flex: none;
 }
+.wstats + .banner {
+  margin: 14px 0 0;
+}
+/* un message plus long : le bouton passe dessous sur téléphone */
+@media (max-width: 719px) {
+  .banner.fold {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+  .banner.fold > .ic {
+    align-self: flex-start;
+    margin-top: 1px;
+  }
+  .banner.fold > div {
+    flex: 1 1 70%;
+  }
+  .banner.fold > .btn {
+    margin-left: 31px;
+  }
+}
 .load {
   display: flex;
   align-items: center;
@@ -3387,6 +3451,10 @@ code {
 }
 .ln.op {
   stroke-dasharray: 2 6;
+}
+/* Pas encore validé par Roblox */
+.ln.wt {
+  stroke-dasharray: 6 5;
 }
 /* Prévision : des points ronds, et un bout creux */
 .ln.fc {
