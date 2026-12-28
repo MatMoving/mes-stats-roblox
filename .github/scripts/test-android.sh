@@ -74,5 +74,82 @@ adb shell input swipe 160 520 160 120 500 && sleep 2 && adb shell input swipe 16
 toucher "Bataille de Coussins" && sleep 9 && adb exec-out screencap -p > photos/android-resume.png || true
 toucher "Direct" && sleep 7 && adb exec-out screencap -p > photos/android-direct.png || true
 toucher '"Plus"' && sleep 3 && toucher '"Pubs"' && sleep 8 && adb exec-out screencap -p > photos/android-pubs.png || true
+# ---------- Notifications d'achat ----------
+# Un compte d'essai avec les notifications activées. Sa clé n'existe pas : Roblox la refuse (« droit »), ce qui prouve que la
+# surveillance l'a bien interrogé. On ferme ensuite l'application, on endort le téléphone, puis on réinstalle l'APK.
+echo "--- Notifications d'achat ---"
+DONNEES=/data/data/$PKG
+rate=0
+verifier() { if [ "$2" = "$3" ]; then echo "ok  $1"; else echo "ÉCHEC : $1 (« $2 » au lieu de « $3 »)"; rate=1; fi; }
+processus() { adb shell ps -A -o NAME | tr -d '\r' | grep -cx "$1"; }
+passage() { # moment et état de la dernière vérification : « 1798465481 droit »
+  adb shell cat "$DONNEES/achats-vus.json" 2>/dev/null | python3 -c 'import json, sys; d = json.load(sys.stdin); print(d["at"], d["state"])' 2>/dev/null || echo "0 rien"
+}
+apres() { # attend une vérification plus récente que $1, pendant $2 secondes au plus, et donne son état
+  local moment etat
+  for _ in $(seq 1 $(($2 / 3))); do
+    read -r moment etat <<< "$(passage)"
+    if [ "$moment" -gt "$1" ]; then echo "$etat"; return; fi
+    sleep 3
+  done
+  echo "rien"
+}
+
+adb shell am force-stop "$PKG"
+adb root > /dev/null; sleep 3; adb wait-for-device # permis par l'image « google_apis » de l'émulateur
+echo '{"v":2,"active":"essai","profiles":[{"id":"essai","name":"Essai","key":"cle-d-essai","games":[{"universeId":"1","name":"Jeu essai"}],"cfg":{}}],"alert":{"on":true,"mute":{}}}' > comptes.json
+adb push comptes.json /data/local/tmp/comptes.json > /dev/null
+# Même propriétaire et même étiquette de sécurité que le dossier : l'application doit pouvoir le lire.
+adb shell "cp /data/local/tmp/comptes.json $DONNEES/comptes.json && chown \$(stat -c %u:%g $DONNEES) $DONNEES/comptes.json && chcon \$(ls -Zd $DONNEES | cut -d ' ' -f 1) $DONNEES/comptes.json && ls -lZ $DONNEES/comptes.json"
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+adb logcat -c
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+verifier "la surveillance démarre et interroge Roblox" "$(apres 0 90)" droit
+adb shell dumpsys activity services "$PKG" | grep -E "ServiceRecord|isForeground|processName" | tr -d '\r' | head -4
+verifier "service au premier plan" "$(adb shell dumpsys activity services "$PKG" | grep -c "isForeground=true")" 1
+verifier "dans son propre processus" "$(processus "$PKG:veille")" 1
+
+# Comme en faisant glisser l'application hors des applications récentes.
+adb shell input keyevent KEYCODE_HOME; sleep 2
+TACHE=$(adb shell am stack list | tr -d '\r' | grep -m1 "taskId=.*$PKG" | sed 's/.*taskId=\([0-9]*\).*/\1/')
+adb shell am stack remove "$TACHE"; sleep 5
+echo "Application fermée : $(processus "$PKG") processus pour l'interface."
+verifier "la surveillance continue sans l'application" "$(processus "$PKG:veille")" 1
+
+# Téléphone endormi, sur batterie, écran éteint : une alarme doit quand même le réveiller, et le réseau répondre.
+read -r avant _ <<< "$(passage)"
+adb shell dumpsys battery unplug
+adb shell input keyevent KEYCODE_SLEEP; sleep 2
+adb shell dumpsys deviceidle force-idle | tr -d '\r'
+verifier "téléphone endormi : la vérification suivante se fait" "$(apres "$avant" 260)" droit
+echo "État du téléphone : $(adb shell dumpsys deviceidle get deep | tr -d '\r')"
+adb shell dumpsys deviceidle unforce > /dev/null; adb shell dumpsys battery reset
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2
+
+# Une mise à jour arrête tout : la surveillance doit repartir sans qu'on rouvre l'application.
+read -r avant _ <<< "$(passage)"
+adb install -r "$APK" > /dev/null
+verifier "après une mise à jour, elle repart toute seule" "$(apres "$avant" 60)" droit
+
+# La notification d'essai, envoyée depuis les Réglages. Une photo manquée ne fait pas échouer la fabrication.
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 10
+toucher '"Réglages"' && sleep 4
+for _ in $(seq 1 8); do
+  toucher "Envoyer un essai" && break
+  adb shell input swipe 160 460 160 200 400; sleep 2
+done
+sleep 1; adb exec-out screencap -p > photos/android-notification.png || true
+adb shell cmd statusbar expand-notifications; sleep 3
+adb exec-out screencap -p > photos/android-volet.png || true
+adb shell cmd statusbar collapse
+echo "Notifications affichées :"
+adb shell dumpsys notification --noredact | tr -d '\r' | grep -E "android.title=" | sort -u | head
+adb shell dumpsys notification --noredact | grep -q "+69 Robux" || echo "::warning::La notification d'essai n'a pas été vue : regarder les photos."
+
 ls -l photos
+if [ "$rate" != 0 ]; then
+  echo "--- Journal Android ---"
+  adb logcat -d | grep -E "MesStats|matmoving|AndroidRuntime|ForegroundService" | tail -80
+  exit 1
+fi
 exit 0

@@ -1320,6 +1320,117 @@ body.bare.roomy #view {
     padding-inline: 12px;
   }
 }
+/* Réduite : la note, le verdict et sa raison. Le reste est derrière « Développer ». */
+.unfold {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: -7px 0 0;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 11px;
+  background: var(--up);
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 580;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.unfold:hover {
+  background: var(--up2);
+  color: var(--ink);
+}
+.unfold .ic {
+  transition: transform 0.3s var(--ease);
+}
+.unfold[aria-expanded='true'] .ic {
+  transform: rotate(180deg);
+}
+.pot.mini {
+  padding-block: 14px;
+}
+.pot.mini > header {
+  margin-bottom: 6px;
+}
+.pot > header p {
+  margin-top: 6px;
+  white-space: nowrap; /* passe sous le bouton plutôt que sur deux lignes */
+}
+@media (max-width: 379px) {
+  .pot > header .ci {
+    display: none;
+  }
+}
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mini .pt {
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 14px;
+}
+.mini .ring,
+.mini .ring svg {
+  width: 112px;
+  height: 68px;
+}
+.mini .rn {
+  bottom: -4px;
+  font-size: 35px;
+}
+.mini .rn small {
+  font-size: 12.5px;
+}
+.mini .pt h4 {
+  margin-top: 6px;
+}
+.mini .why {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.42;
+}
+@media (min-width: 1200px) {
+  .pot.mini {
+    display: grid;
+    grid-template-columns: minmax(150px, 0.5fr) minmax(290px, 1.35fr) minmax(200px, 1fr) auto;
+    column-gap: 24px;
+    align-items: center;
+    padding: 13px 20px 15px;
+  }
+  .pot.mini > header {
+    display: contents;
+  }
+  .pot.mini > header > .ci {
+    display: none;
+  }
+  .pot.mini > header > .ct {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .pot.mini > header p {
+    white-space: normal;
+  }
+  .pot.mini > header > .cr {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .pot.mini > .pt {
+    grid-column: 2;
+    grid-row: 1;
+    padding-top: 6px;
+  }
+  .pot.mini > .why {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+  }
+  .mini .pt h4 {
+    font-size: 21px;
+  }
+}
 .npill {
   display: inline-flex;
   align-items: baseline;
@@ -1963,6 +2074,94 @@ body.bare.roomy #view {
   }
   .week > .ib {
     width: 26px;
+  }
+}
+/* Les mêmes jours, en réduit : ils se posent en haut de l'écran quand la semaine n'est plus visible. */
+#days {
+  position: sticky;
+  z-index: 19;
+  height: 0;
+}
+.daybar {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 7px 10px 8px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-60%);
+  transition:
+    transform 0.28s var(--ease),
+    opacity 0.18s,
+    visibility 0s 0.28s;
+}
+body.deep .daybar {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    transform 0.28s var(--ease),
+    opacity 0.18s;
+}
+body.bare #days {
+  display: none;
+}
+.daybar .week {
+  gap: 4px;
+  margin: 0 auto;
+}
+.daybar .week > .ib {
+  width: 28px;
+  border-radius: 10px;
+}
+.daybar .wds {
+  gap: 4px;
+}
+.daybar .wd {
+  gap: 0;
+  padding: 4px 2px 9px;
+  border-radius: 11px;
+}
+.daybar .wd small {
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+.daybar .wd b {
+  font-size: 15.5px;
+}
+.daybar .wd i {
+  bottom: 4px;
+  height: 3px;
+}
+@media (min-width: 900px) {
+  .daybar {
+    padding: 10px 38px;
+  }
+  .daybar .week {
+    max-width: 760px;
+    gap: 6px;
+  }
+  .daybar .week > .ib {
+    width: 34px;
+  }
+  .daybar .wds {
+    gap: 6px;
+  }
+  .daybar .wd {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: baseline;
+    gap: 6px;
+    padding: 7px 4px 12px;
+  }
+  .daybar .wd small {
+    font-size: 12.5px;
+  }
+  .daybar .wd b {
+    font-size: 16.5px;
   }
 }
 .ph .when b {
@@ -4090,6 +4289,66 @@ th button.on {
 .checks span {
   flex: 1;
   min-width: 0;
+}
+/* Les achats, un par un */
+.buys {
+  list-style: none;
+  padding: 0;
+  display: grid;
+}
+.buys li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.buys li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.buys li:last-child {
+  padding-bottom: 0;
+}
+.buys i {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--up);
+  color: var(--acc2);
+}
+.buys li > div {
+  flex: 1;
+  min-width: 0;
+}
+.buys b {
+  display: block;
+  font-weight: 580;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.buys small {
+  display: block;
+  color: var(--mut);
+  font-size: 12.5px;
+}
+.buys .got {
+  flex: none;
+  text-align: right;
+}
+.buys .got b {
+  font: 640 16px/1.3 var(--num);
+  color: var(--good);
+  font-variant-numeric: tabular-nums;
+}
+/* La carte qui demande une action */
+.card.lack {
+  border-color: color-mix(in srgb, var(--acc) 45%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 8%, var(--card)), var(--card) 60%);
 }
 .gline {
   display: flex;

@@ -248,7 +248,8 @@ export const pickDay = (d) => {
   if (S.id) needDay(S.id, S.day);
   redraw();
 };
-export function weekStrip(g) {
+// Les sept jours de la semaine affichée. bar : la version réduite, posée en haut de l'écran quand on descend dans la page.
+export function weekStrip(g, bar) {
   const t = today(),
     end = weekEnd(g),
     on = dayShown(g),
@@ -280,7 +281,7 @@ export function weekStrip(g) {
   };
   return h(
     'div',
-    { class: 'week rise', key: 'week' },
+    { class: bar ? 'week' : 'week rise', key: 'week' },
     h('button', { class: 'ib', type: 'button', 'aria-label': 'Semaine d’avant', onclick: move(-7) }, icon('back', 18)),
     h(
       'div',

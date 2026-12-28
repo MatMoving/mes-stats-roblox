@@ -106,6 +106,11 @@ export const HELP = {
   cvr: ['Taux d’acheteurs', 'Sur 100 joueurs du jour, combien achètent quelque chose.', 'Acheteurs ÷ joueurs du jour.'],
   arppu: ['Robux par acheteur', 'Ce que rapporte un acheteur en moyenne.', 'Robux gagnés ÷ nombre d’acheteurs.'],
   arpu: ['Robux par joueur', 'Ce que rapporte un joueur en moyenne, acheteur ou non.', 'Robux gagnés ÷ nombre de joueurs du jour.'],
+  achats: [
+    'Derniers achats',
+    'Chaque pass ou produit acheté dans ton jeu, dès qu’il est vendu. « + » : ce qui te revient, une fois les 30 % de Roblox enlevés.',
+    'Le script note le prix affiché. Dans certains pays, Roblox baisse les prix tout seul : « ≈ » veut dire que le montant est estimé d’après le niveau de prix du joueur. Un achat fait sur la page du jeu, un serveur privé ou un abonnement n’apparaît pas ici ; il est dans les totaux de Roblox.',
+  ],
   devex: [
     'Estimation DevEx',
     'Ce que ces Robux vaudraient en argent si tu les convertissais avec DevEx.',

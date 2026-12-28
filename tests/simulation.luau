@@ -36,7 +36,7 @@ local firstDay = {}
 for id = 1001, 1060 do firstDay[id] = T0 // DAY - 1 - id % 3 end
 
 -- Stockages partagés par tous les serveurs.
-local data, maps = {}, { MesStatsLive = {}, MesStatsJours = {} }
+local data, maps = {}, { MesStatsLive = {}, MesStatsJours = {}, MesStatsAchats = {} }
 local writes, failures = 0, 0
 local function copy(v) if type(v) ~= "table" then return v end local c = {} for k, x in v do c[k] = copy(x) end return c end
 local function flaky() -- de temps en temps, Roblox répond mal : le script doit s'en sortir
@@ -48,10 +48,39 @@ local function sortedMap(name)
 	local m = maps[name]
 	return {
 		SetAsync = function(_, key, value) flaky(); m[key] = copy(value) end,
-		UpdateAsync = function(_, key, fn) flaky(); m[key] = copy(fn(copy(m[key]))) end,
+		UpdateAsync = function(_, key, fn)
+			flaky()
+			local new = fn(copy(m[key]))
+			if new ~= nil then m[key] = copy(new) end
+			if name == "MesStatsAchats" and rand() < 0.05 then failures += 1; error("réponse perdue") end -- écrit, mais le script ne le sait pas
+		end,
 		RemoveAsync = function(_, key) m[key] = nil end,
 	}
 end
+
+-- Ce que le jeu vend : trois pass et trois produits, dont un nom long avec des accents et des emojis.
+local ITEMS = {
+	{ kind = "pass", id = 11, name = "VIP", price = 349 },
+	{ kind = "pass", id = 12, name = "Coussin doré", price = 175 },
+	{ kind = "pass", id = 13, name = "Été sans fin 🎉 " .. string.rep("é🎈", 40), price = 99 },
+	{ kind = "produit", id = 21, name = "1 000 pièces", price = 70 },
+	{ kind = "produit", id = 22, name = "Relance", price = 18 },
+	{ kind = "produit", id = 23, name = "Gratuit ?" }, -- hors vente entre-temps : plus de prix
+}
+local fakeEnum = { InfoType = { GamePass = "pass", Product = "produit" } }
+local asked = 0
+local function productInfo(_, id, kind)
+	asked += 1
+	flaky()
+	for _, item in ITEMS do
+		if item.id == id and item.kind == kind then return { Name = item.name, PriceInRobux = item.price } end
+	end
+	error("produit inconnu")
+end
+-- Le niveau de prix d'un joueur : le plein tarif pour la plupart, moins dans certains pays.
+local function levelOf(id) return if id % 3 == 0 then 350 + id % 5 * 100 elseif id % 7 == 0 then 120 else 1000 end
+local function priceLevels(_, ids) flaky(); return { { UserId = ids[1], PriceLevel = levelOf(ids[1]) } } end
+local bought = {} -- la vérité des achats, dans l'ordre
 
 local jobs = 0
 local function startServer()
@@ -62,7 +91,7 @@ local function startServer()
 	local services = {
 		DataStoreService = { GetDataStore = function() return dataStore end },
 		MemoryStoreService = { GetSortedMap = function(_, name) return sortedMap(name) end },
-		MarketplaceService = { PromptGamePassPurchaseFinished = srv.pass, PromptProductPurchaseFinished = srv.product },
+		MarketplaceService = { PromptGamePassPurchaseFinished = srv.pass, PromptProductPurchaseFinished = srv.product, GetProductInfoAsync = productInfo, GetUsersPriceLevelsAsync = priceLevels },
 		RunService = { IsStudio = function() return false end, Heartbeat = heartbeat },
 		Stats = { GetTotalMemoryUsageMb = function() return 612.4 end },
 		Players = {
@@ -72,10 +101,16 @@ local function startServer()
 		},
 	}
 	srv.firstVisit = function(p) task.wait(0.5 + rand() * 3); return (firstDay[p.UserId] or clock // DAY) * DAY + 5 end
-	local game = { JobId = srv.id, PlaceId = 1, PlaceVersion = 354, GetService = function(_, name) return services[name] end, BindToClose = function(_, fn) realTable.insert(closing, fn) end }
+	local game = { JobId = string.format("%08x", 0xa0000000 + jobs) .. "-suite", PlaceId = 1, PlaceVersion = 354, GetService = function(_, name) return services[name] end, BindToClose = function(_, fn) realTable.insert(closing, fn) end }
 	srv.close = function() for _, fn in closing do task.spawn(fn) end end
-	srv.main = coroutine.create(function() SCRIPT(game, task, fakeOs, srv.firstVisit, {}) end)
+	-- Un serveur sur trois a le script seul, un autre le petit script lancé avant, le dernier le petit script lancé après.
+	-- Un achat ne doit jamais être noté deux fois.
+	local shared = {}
+	local function small() PETIT(game, task, fakeOs, shared, fakeEnum) end
+	if jobs % 3 == 1 then task.spawn(small) end
+	srv.main = coroutine.create(function() SCRIPT(game, task, fakeOs, srv.firstVisit, shared, fakeEnum) end)
 	resume(srv.main)
+	if jobs % 3 == 2 then task.spawn(small) end
 	return srv
 end
 
@@ -101,7 +136,18 @@ local function join(id)
 	-- durée : beaucoup de courtes, quelques longues
 	local r = rand()
 	local length = if r < 0.2 then 5 + rand() * 50 elseif r < 0.75 then 60 + rand() * 600 else 600 + rand() * 5400
-	if rand() < 0.04 then task.spawn(function() task.wait(length * 0.5); srv.pass.fire(p, 1, true); day(math.floor(clock) // DAY).pay[id] = true end) end
+	if rand() < 0.04 then
+		task.spawn(function()
+			task.wait(length * 0.5)
+			local item = ITEMS[math.floor(rand() * #ITEMS) + 1]
+			if rand() < 0.3 then -- fenêtre fermée sans acheter : rien ne doit être noté
+				if item.kind == "pass" then srv.pass.fire(p, item.id, false) else srv.product.fire(id, item.id, false) end
+			end
+			realTable.insert(bought, { t = math.floor(clock), k = item.kind, id = item.id, p = item.price, r = math.max(300, levelOf(id)) / 1000 })
+			if item.kind == "pass" then srv.pass.fire(p, item.id, true) else srv.product.fire(id, item.id, true) end
+			day(math.floor(clock) // DAY).pay[id] = true
+		end)
+	end
 	task.spawn(function()
 		task.wait(length)
 		if not srv.list[p] then return end
@@ -174,4 +220,4 @@ for d, e in truth do
 	end
 	flat[d] = { j5 = e.j5, l5 = e.l5, p5 = e.p5, hn = hn, hw = hw, h1 = h1, n = count(e.active), nw = count(e.new), s = e.s, sd = e.sd, pt = e.pt, b = e.b, pay = count(e.pay), back = back, dur = e.dur }
 end
-print(json({ jours = maps.MesStatsJours, direct = maps.MesStatsLive, verite = flat, etapes = guard, echecs = failures, ecritures = writes }))
+print(json({ jours = maps.MesStatsJours, direct = maps.MesStatsLive, achats = maps.MesStatsAchats, vendus = bought, infos = asked, fin = math.floor(clock), verite = flat, etapes = guard, echecs = failures, ecritures = writes }))

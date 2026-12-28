@@ -103,6 +103,7 @@ export async function pollLive(id) {
     mem: median(list.map((s) => s.mem)),
     counts: list.some((s) => Array.isArray(s.fin)),
     sv: list.length ? Math.min(...list.map((s) => s.sv)) : 0,
+    top: list.length ? Math.max(...list.map((s) => s.sv)) : 0, // la version la plus récente qui tourne
     med: median(fin),
     nFin: fin.length,
     lo: fin.length ? Math.min(...ends('lo')) : null,

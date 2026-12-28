@@ -28,6 +28,7 @@ import {
 } from './data/roblox.js';
 import { pollLive, isLive } from './data/live.js';
 import { pollDays, SETTLE } from './data/day.js';
+import { pollSales } from './data/achats.js';
 import { loadCards, loadSignals } from './data/bench.js';
 import { loadEvents, loadFunnels } from './data/events.js';
 import { loadAds, loadPics, adNeeds, split } from './data/pubs.js';
@@ -36,7 +37,7 @@ import { btn, toast } from './ui/parts.js';
 import { prune, alive } from './ui/request.js';
 import { side, top, dock } from './screens/shell.js';
 import { jeux } from './screens/jeux.js';
-import { resume, dayShown, pickDay } from './screens/resume.js';
+import { resume, dayShown, pickDay, weekStrip } from './screens/resume.js';
 import { direct } from './screens/direct.js';
 import { joueurs, retention, funnels, ventes, arrivees, algo, avis, extras } from './screens/details.js';
 import { CARDS, pubs, pubsExtras } from './screens/pubs.js';
@@ -46,6 +47,7 @@ import { welcome, add, transfer, importer, greet } from './screens/compte.js';
 import { reglages } from './screens/reglages.js';
 import { lookForUpdate, updateBtn, updateText, welcomeBack } from './screens/maj.js';
 import { fenetre, feed } from './screens/fenetre.js';
+import { feedAlert, openAsked } from './screens/achats.js';
 
 const $ = (id) => document.getElementById(id);
 const GAME = { resume, direct, joueurs, retention, funnels, ventes, arrivees, pubs, algo, avis };
@@ -190,6 +192,8 @@ function render(soft) {
     window.__lastError = String((e && e.stack) || e);
   }
   paint($('view'), [bare ? null : notices(), body], soft);
+  paint($('days'), v === 'jeu' && S.page === 'resume' && cfg.period === 1 ? h('div', { class: 'daybar' }, weekStrip(G(S.id), true)) : null, true);
+  followDays();
   let win = null;
   try {
     win = S.win ? fenetre() : null;
@@ -200,7 +204,26 @@ function render(soft) {
   }
   document.body.classList.toggle('locked', !!win);
   paint($('win'), win, true);
+  if (!soft && (v === 'relier' || v === 'reglages')) setTimeout(tick); // ces deux écrans vérifient tout de suite
 }
+// Résumé : dès que la semaine sort par le haut de l'écran, sa version réduite prend sa place sous le bandeau.
+// On change donc de jour sans remonter, et les chiffres changent sous les yeux.
+function followDays() {
+  const week = document.querySelector('#view .week'),
+    head = $('top').offsetHeight; // 0 sur ordinateur, où il n'y a pas de bandeau
+  $('days').style.top = head + 'px';
+  document.body.classList.toggle('deep', !!week && week.getBoundingClientRect().bottom < head + 6);
+}
+let follow = 0;
+const onMove = () => {
+  if (!follow)
+    follow = requestAnimationFrame(() => {
+      follow = 0;
+      followDays();
+    });
+};
+addEventListener('scroll', onMove, { passive: true });
+addEventListener('resize', onMove);
 // Toutes les cartes des écrans d'un jeu, pour pouvoir les cacher depuis les réglages.
 export function blocks() {
   const p = me(),
@@ -287,6 +310,7 @@ function tick() {
     if (page === 'resume' && cfg.period === 1) needDay(id, dayShown(g));
     every('live' + id, page === 'direct' ? 10e3 : 20e3, () => pollLive(id));
     every('days' + id, page === 'resume' || page === 'direct' ? 15e3 : MIN, () => pollDays(id));
+    every('sales' + id, page === 'ventes' ? 15e3 : MIN, () => pollSales(id));
     every('cards' + id, 60e3, () => loadCards(id));
     if (page === 'direct' && !isLive(g)) every('servers' + id, 30e3, () => publicServers(id));
     if (!g.votesAt || page === 'avis') every('votes' + id, HOUR, () => votes(id));
@@ -302,8 +326,19 @@ function tick() {
       need(id, NOTE, 7);
       every('live' + id, 60e3, () => pollLive(id));
       every('days' + id, 5 * MIN, () => pollDays(id));
+      every('sales' + id, 5 * MIN, () => pollSales(id));
       every('cards' + id, 10 * MIN, () => loadCards(id));
     }
+  } else if (S.view === 'relier' && S.id) {
+    const id = S.id;
+    if (!G(id).ready) return;
+    every('live' + id, 20e3, () => pollLive(id));
+    every('days' + id, MIN, () => pollDays(id));
+    every('sales' + id, 15e3, () => pollSales(id));
+    every('alert', 10e3, feedAlert);
+  } else if (S.view === 'reglages') {
+    for (const id of ids) if (G(id).ready) every('sales' + id, MIN, () => pollSales(id));
+    every('alert', 10e3, feedAlert);
   }
 }
 // Le bilan : quelques minutes après minuit UTC, le temps que les serveurs envoient leurs derniers comptes.
@@ -378,11 +413,12 @@ export function enter() {
 let kept = null;
 export async function startDemo() {
   const { demoNet, pastLive, PROFILE } = await import('./data/demo.js');
-  kept = { active: db.active, profiles: db.profiles };
+  kept = { active: db.active, profiles: db.profiles, alert: db.alert };
   forget();
   clearQueue();
   setDemo(demoNet);
   db.profiles = [PROFILE()];
+  db.alert = { on: false, mute: {} };
   useProfile(db.profiles[0]);
   for (const x of me().games) G(x.universeId).lh = pastLive(x.universeId);
   for (const k in clock) delete clock[k];
@@ -394,6 +430,7 @@ export function stopDemo() {
   setDemo(null);
   db.profiles = kept ? kept.profiles : [];
   db.active = kept ? kept.active : null;
+  if (kept) db.alert = kept.alert;
   kept = null;
   for (const k in clock) delete clock[k];
   useProfile(me());
@@ -472,6 +509,12 @@ async function selfTest() {
     for (let i = 0; i < 14 && !window.__lastError && !cards(); i++) await wait(500); // machine lente : on laisse le temps
     r.pages[p] = window.__lastError || cards();
   }
+  for (const v of ['relier', 'reglages']) {
+    window.__lastError = '';
+    go(v);
+    await wait(1500);
+    r.pages[v] = window.__lastError || document.querySelectorAll('#view .card').length;
+  }
   smoke(r).catch(() => {});
 }
 async function boot() {
@@ -509,6 +552,7 @@ async function boot() {
   } else {
     enter();
     welcomeBack();
+    openAsked();
     selfTest();
   }
   if (!APP.online) reconnect();
@@ -526,7 +570,13 @@ addEventListener('keydown', (e) => {
   tick();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') tick();
+  if (document.visibilityState !== 'visible') return;
+  delete clock.alert; // l'autorisation vient peut-être d'être donnée dans les réglages du téléphone
+  tick();
+  openAsked();
+});
+addEventListener('focus', () => {
+  if (S.view !== 'splash') openAsked();
 });
 addEventListener('online', () => {
   APP.online = true;

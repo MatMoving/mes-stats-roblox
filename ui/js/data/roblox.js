@@ -197,6 +197,8 @@ const KEEP = [
   'evAt',
   'liveSeen',
   'probe',
+  'sale',
+  'buys',
   'told',
   'ads',
   'niche',

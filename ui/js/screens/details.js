@@ -18,6 +18,7 @@ import { infoOf, kpiCard, moreTile, dayVsDay, sourceBars, products, waitOr, guid
 import { cohorts, cohortSub } from './cohortes.js';
 import { compare, pathsCard } from './chemins.js';
 import { panel, askOf } from './courbes.js';
+import { salesCard } from './achats.js';
 
 const head = (title, text, right) =>
   h(
@@ -117,7 +118,7 @@ function firstPlay(g) {
   const f = stay(g);
   if (!f) return null;
   const p = f.p.map(([t, v]) => [t * 1000, v]),
-    one = stayAt(f, 60);
+    five = stayAt(f, 300);
   return [
     h(
       'div',
@@ -128,7 +129,7 @@ function firstPlay(g) {
         h('small', null, 'La moitié est partie après'),
         h('b', null, f.half ? secs(f.half) : `plus de ${secs(p[p.length - 1][0] / 1000)}`),
       ),
-      h('div', { class: 'fig' }, h('small', null, 'Encore là après 1 minute'), h('b', null, one == null ? '—' : rate(one))),
+      h('div', { class: 'fig' }, h('small', null, 'Partis avant 5 minutes'), h('b', null, five == null ? '—' : rate(100 - five))),
     ),
     chart({
       h: 200,
@@ -139,6 +140,7 @@ function firstPlay(g) {
       axis: (v) => `${Math.round(v)} %`,
       tipX: (x) => `Après ${secs(x / 1000)} de jeu`,
       series: [{ id: 'f', name: 'Nouveaux encore en jeu', color: C.aqua, p }],
+      flags: five == null ? [] : [{ x: 300e3, text: `5 min : ${rate(five)} jouent encore` }],
     }),
   ];
 }
@@ -420,6 +422,7 @@ function ventes24(g) {
       T(g, 'arpu'),
     ),
     h('div', { class: 'grid k3', key: 'k' }, K(g, 'cvr'), K(g, 'arppu')),
+    salesCard(g),
     card(
       {
         key: 'rev',
@@ -472,6 +475,7 @@ export function ventes(g) {
       moreTile(g, 'arpu', n),
     ),
     h('div', { class: 'grid k3', key: 'k' }, kpiCard(g, 'cvr', n), kpiCard(g, 'arppu', n)),
+    salesCard(g),
     card(
       { key: 'rev', icon: 'ventes', title: 'Robux par jour', help: 'rev', sub: kind.length ? 'Par type de vente' : '' },
       waitOr(

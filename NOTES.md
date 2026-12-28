@@ -1,16 +1,23 @@
-Les chiffres calculés par l'application restent affichés jusqu'à l'arrivée de ceux de Roblox, même pour le jour où tu as installé le script.
+Sois prévenu à chaque achat dans tes jeux, sur PC et sur téléphone, même application fermée.
 
-**Ce qui est corrigé**
+**Nouveau : les notifications d'achat**
 
-- **La journée d'installation ne disparaît plus.** Si le script arrive dans le jeu à 9 h, cette journée n'est pas complète : l'application la montrait en direct, puis la cachait le lendemain. Maintenant elle reste, avec la mention « compté depuis 09:00 », et Roblox la remplace chiffre par chiffre dès qu'il publie, souvent vers 18 h.
-- **La note de potentiel** compte aussi cette journée.
-- **La rétention J1 commence un jour plus tôt** : dès le lendemain de l'installation, avec « ≈ » devant le chiffre. Si trop d'anciens joueurs sont mêlés aux nouveaux ce jour-là, l'application le dit et attend Roblox.
-- **« À ce rythme »** tombe plus juste le lendemain de l'installation.
-- Quand un chiffre manque, l'application explique pourquoi.
+- À activer dans Réglages ou dans « Relier mon jeu ». Exemple : « 💰 +69 Robux · Pack de 500 pièces », puis le jeu et le prix payé. Le montant est ta part, une fois les 30 % de Roblox retirés.
+- **Windows** : moins de vingt secondes après l'achat. Fermer la fenêtre ne quitte plus l'application, elle reste près de l'horloge (clic droit sur l'icône pour quitter). Elle peut aussi se lancer avec Windows, sans fenêtre.
+- **Android** : moins de deux minutes d'habitude, même téléphone en veille. Android affiche alors une petite notification permanente : c'est elle qui autorise la surveillance.
+- **Dans ton jeu** : « Relier mon jeu » vérifie ce qui est déjà en place. Si ton script date d'avant, l'écran donne seulement un petit script à ajouter. Pour un nouveau jeu, un seul script contient tout.
+- L'écran Ventes montre aussi les derniers achats, un par un.
+- Un script ne voit pas les achats faits sur la page du jeu, les serveurs privés ni les abonnements. « ≈ » veut dire que Roblox a sans doute baissé le prix dans le pays du joueur.
 
-**Tes données restent** : le compte, la clé, les jeux et les journées déjà comptées sont gardés. Le script de ton jeu ne change pas.
+**Ce qui change**
+
+- **La toute première partie** : la carte montre la part des nouveaux partis avant 5 minutes, au lieu d'une minute.
+- **Potentiel** : une petite carte avec la note, le verdict et sa raison. « Développer » montre le reste, « Réduire » la replie, et ton choix est retenu.
+- **Résumé** : les jours restent en haut de l'écran quand tu descends. Tu changes de jour et les chiffres changent sous tes yeux.
+
+**Tes données restent** : le compte, la clé, les jeux et les journées déjà comptées sont gardés. Ta clé n'a besoin d'aucun nouveau droit.
 
 **Installer**
 
-- **Windows** : dans l'application, touche « Mettre à jour » : elle se ferme et se rouvre à jour. Tu peux aussi ouvrir `MesStats-Setup-1.1.4.exe`, il remplace l'ancienne version.
-- **Android** : télécharge `MesStats-1.1.4.apk` et ouvre-le, il s'installe par-dessus.
+- **Windows** : dans l'application, touche « Mettre à jour » : elle se ferme et se rouvre à jour. Tu peux aussi ouvrir `MesStats-Setup-1.1.5.exe`, il remplace l'ancienne version.
+- **Android** : télécharge `MesStats-1.1.5.apk` et ouvre-le, il s'installe par-dessus.

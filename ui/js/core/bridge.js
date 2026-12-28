@@ -46,6 +46,32 @@ export function installUpdate(version, part) {
   progress.onmessage = part;
   return invoke('update_install', { version, progress });
 }
+
+// ---------- Notifications d'achat sur cet appareil ----------
+// Windows : le cœur natif surveille et reste près de l'horloge (bureau.rs). Android : un service, réglé par l'objet que MainActivity.kt
+// pose dans la page. Le réglage lui-même est dans le fichier des comptes (db.alert) : il faut l'écrire avant d'appeler apply().
+const droid = () => (demo ? null : window.MesStatsAndroid || null);
+export const alerts = {
+  can: () => !!demo || APP.platform === 'windows' || !!droid(),
+  // allowed : l'appareil laisse afficher des notifications · battery : il laisse travailler téléphone en veille · startup : lancé avec Windows
+  async state() {
+    const all = { allowed: true, battery: true, startup: false };
+    if (demo) return { ...all, ...memory.alert };
+    if (droid()) return { ...all, ...JSON.parse(droid().state()) };
+    return { ...all, startup: await invoke('alert_startup').catch(() => false) };
+  },
+  apply: async (on) => (demo ? null : droid() ? droid().turn(on) : invoke('alert_apply')),
+  test: async () => (demo ? null : droid() ? droid().test() : invoke('alert_test')),
+  async startup(on) {
+    if (demo) memory.alert = { startup: on };
+    else await invoke('alert_startup', { on });
+  },
+  // Android : ouvre le réglage des notifications, ou la question « laisser l'application travailler en arrière-plan ? »
+  settings: () => droid() && droid().settings(),
+  battery: () => droid() && droid().battery(),
+  // Le jeu de la notification qu'on vient de toucher, une seule fois.
+  asked: async () => (demo ? '' : droid() ? droid().asked() : (await invoke('alert_asked').catch(() => '')) || ''),
+};
 export const smoke = (report) => invoke('smoke', { report: report == null ? null : JSON.stringify(report) });
 
 // Une panne de réseau, dite simplement. La cause technique reste dans `cause`.

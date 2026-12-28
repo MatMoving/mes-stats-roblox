@@ -2,15 +2,19 @@
 //!
 //! L'interface (dossier `ui/`) ne peut rien faire d'autre que ce qui est listé ici :
 //! lire et écrire ses propres fichiers de données, interroger une courte liste de
-//! serveurs (Roblox et GitHub), ouvrir un lien dans le navigateur, et installer une
-//! mise à jour publiée sur le GitHub du projet (`maj.rs`, Windows seulement).
+//! serveurs (Roblox et GitHub), ouvrir un lien dans le navigateur, installer une
+//! mise à jour publiée sur le GitHub du projet (`maj.rs`, Windows seulement), et régler
+//! les notifications d'achat (`veille.rs`, et `bureau.rs` pour l'ordinateur).
 
+#[cfg(desktop)]
+mod bureau;
 mod maj;
+mod veille;
 
 use std::{collections::HashMap, fs, path::PathBuf, sync::OnceLock, time::Duration};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
 /// Seuls serveurs que l'application a le droit de contacter.
@@ -194,24 +198,76 @@ fn smoke(app: AppHandle, report: Option<String>) -> bool {
     true
 }
 
+/// Ouvre la fenêtre décrite dans `tauri.conf.json`. Elle n'y est pas créée d'office (« create ») : au démarrage de Windows,
+/// l'application peut se contenter de surveiller les achats.
+fn window(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
+    let app = tauri::Builder::default();
+    // Une seule application à la fois : relancer Mes Stats rouvre celle qui attend près de l'horloge.
+    #[cfg(windows)]
+    let app = app.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        if !args.iter().any(|arg| arg == bureau::QUIET) {
+            bureau::open(app, None);
+        }
+    }));
+    #[cfg(desktop)]
+    let app = app.invoke_handler(tauri::generate_handler![
+        file_load,
+        file_save,
+        file_delete,
+        net_request,
+        open_url,
+        app_info,
+        maj::update_install,
+        bureau::alert_apply,
+        bureau::alert_test,
+        bureau::alert_asked,
+        bureau::alert_startup,
+        smoke
+    ]);
+    // Sur Android, les notifications sont réglées par `MainActivity.kt`.
+    #[cfg(mobile)]
+    let app = app.invoke_handler(tauri::generate_handler![
+        file_load,
+        file_save,
+        file_delete,
+        net_request,
+        open_url,
+        app_info,
+        maj::update_install,
+        smoke
+    ]);
+    app.plugin(tauri_plugin_opener::init())
         .setup(|app| {
             maj::tidy(app.handle());
+            #[cfg(mobile)]
+            window(app.handle())?;
+            #[cfg(desktop)]
+            {
+                if bureau::wants_window(app.handle()) {
+                    window(app.handle())?;
+                }
+                bureau::start(app.handle());
+            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            file_load,
-            file_save,
-            file_delete,
-            net_request,
-            open_url,
-            app_info,
-            maj::update_install,
-            smoke
-        ])
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement de Mes Stats");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement de Mes Stats")
+        .run(|_app, _event| {
+            // Dernière fenêtre fermée par l'utilisateur (`code` absent) : l'application reste si elle doit prévenir des achats.
+            #[cfg(desktop)]
+            if let tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } = &_event
+            {
+                if bureau::stays(_app) {
+                    api.prevent_exit();
+                }
+            }
+        });
 }

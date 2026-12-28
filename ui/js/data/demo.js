@@ -796,7 +796,7 @@ function servers(g) {
     return {
       id: `demo-${g.id}-${i}`,
       value: {
-        v: 3,
+        v: g.art === 1 ? 3 : 4, // le deuxième jeu a encore l'ancien script : il lui manque les achats
         t,
         players,
         max: g.max,
@@ -895,6 +895,35 @@ function dayCurve(g, d) {
     l: line((i) => moves(i, 'l') + Math.max(0, here(i) - here(i + 1))),
     p: line((i) => here(i) * 300),
   };
+}
+
+// Les derniers achats notés par le script : de quoi remplir la liste, et un nouveau de temps en temps.
+function purchases(g) {
+  const now = Date.now(),
+    step = (g.art === 0 ? 7 : 190) * MIN,
+    list = [];
+  for (let i = Math.floor(now / step); list.length < 24; i--) {
+    const seed = `${g.id}achat${i}`,
+      t = i * step + rnd(seed) * step;
+    if (t > now) continue;
+    let pick = rnd(seed + 'q'),
+      k = 0;
+    while (k < PRODUCTS.length - 1 && pick > PRODUCTS[k][3]) pick -= PRODUCTS[k++][3];
+    const [n, type, p] = PRODUCTS[k];
+    list.unshift({
+      u: `demo${g.art}-${i}`,
+      t: Math.floor(t / 1000),
+      k: type === 'GamePass' ? 'pass' : 'produit',
+      id: 3300000 + k,
+      n,
+      p,
+      ...(rnd(seed + 'r') < 0.25 ? { r: 0.4 } : {}),
+    });
+  }
+  return [
+    { id: 'signe', value: { v: 1, t: Math.floor(now / 1000) - 60 } },
+    { id: 'liste', value: { v: 1, l: list } },
+  ];
 }
 
 // Trois heures de direct déjà relevées, pour que les courbes ne partent pas de zéro.
@@ -1001,6 +1030,7 @@ export function demoNet(method, url, body) {
     });
   if (/^\/v2\/users\/\d+\/games/.test(path)) return ok({ data: [{ id: +GAMES[2].id, name: GAMES[2].name }] });
   if (path.includes('/MesStatsLive/')) return ok({ items: servers(g) });
+  if (path.includes('/MesStatsAchats/')) return ok({ items: g.art === 1 ? [] : purchases(g) });
   if (path.includes('/MesStatsJours/'))
     return ok({
       items: [

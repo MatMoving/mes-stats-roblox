@@ -8,6 +8,7 @@ import { ago } from '../core/format.js';
 import { G, CAT, queue, has, last } from '../data/roblox.js';
 import { PAGES } from './shell.js';
 import { whoCard, keyLife } from './compte.js';
+import { alertCard } from './achats.js';
 import { checkUpdate, updateBtn, updateText, updateNote, updating } from './maj.js';
 import { RIGHTS, missing } from '../data/droits.js';
 import { request, pageShown, blockShown } from '../ui/request.js';
@@ -323,6 +324,7 @@ export function reglages() {
         ),
       ),
     ),
+    alertCard(),
     h(
       'div',
       { class: 'cols', key: 'c2' },

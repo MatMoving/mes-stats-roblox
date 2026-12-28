@@ -3,7 +3,8 @@ import { loadFile, saveFile, deleteFile } from './bridge.js';
 import { motion } from './dom.js';
 
 // ver : dernière version de l'application ouverte sur cet appareil, pour annoncer une mise à jour réussie
-export const db = { v: 2, ver: '', active: null, profiles: [] };
+// alert : notifications d'achat sur cet appareil, { on, mute: { numéro du jeu : 1 } }. Le cœur natif relit ce réglage (veille.rs).
+export const db = { v: 2, ver: '', active: null, profiles: [], alert: { on: false, mute: {} } };
 export const CFG = {
   theme: 'marron',
   page: 'resume',
@@ -14,6 +15,7 @@ export const CFG = {
   funnel: 7,
   paths: 'joueurs',
   cohort: 'part',
+  pot: false, // la carte Potentiel du Résumé : développée ou réduite
   off: {},
   motion: true,
   sort: 'live',
@@ -77,6 +79,7 @@ export async function loadDb() {
   db.profiles = [];
   db.active = null;
   db.ver = '';
+  db.alert = { on: !!(o && o.alert && o.alert.on), mute: (o && o.alert && o.alert.mute) || {} };
   if (o && Array.isArray(o.profiles)) {
     db.ver = o.ver || '1.1.2'; // jusqu'à la 1.1.2, la version n'était pas notée
     db.active = o.active || null;

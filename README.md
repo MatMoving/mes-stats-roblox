@@ -1,6 +1,6 @@
 # Mes Stats
 
-Les statistiques de tes jeux Roblox, sur Windows et Android : une note de potentiel sur 100, le direct, la journée calculée au fur et à mesure, tes pubs miniature par miniature, les funnels, et ta place face aux autres jeux, du rouge au vert foncé.
+Les statistiques de tes jeux Roblox, sur Windows et Android : une note de potentiel sur 100, le direct, la journée calculée au fur et à mesure, tes pubs miniature par miniature, les funnels, ta place face aux autres jeux, du rouge au vert foncé, et une notification à chaque achat.
 
 - **Télécharger** : [dernière version](https://github.com/MatMoving/mes-stats-roblox/releases/latest) · [page de téléchargement](https://matmoving.github.io/mes-stats-roblox/)
 - Aucun serveur, aucun compte en ligne : l'application lit tes chiffres directement chez Roblox, avec **ta** clé API.
@@ -16,12 +16,22 @@ Les statistiques de tes jeux Roblox, sur Windows et Android : une note de potent
    | Système | Droit à cocher | Ce qu'il donne |
    |---|---|---|
    | `universe-analytics` | `universe.analytics:read` | Les statistiques, et la place face aux autres jeux |
-   | `memory-stores` | `memory-store.sorted-map:read` | Le direct et le calcul de la journée. Pas `hash-map`, ni `flush`, ni `get` |
+   | `memory-stores` | `memory-store.sorted-map:read` | Le direct, le calcul de la journée et les achats. Pas `hash-map`, ni `flush`, ni `get` |
    | `ad` | `ad.campaign:read` | Le nom, le budget et les miniatures des campagnes. Jamais `write` : il permet de créer des pubs avec ton argent |
 
    Une clé qui a déjà d'autres droits marche aussi : l'application vérifie et nomme ce qui manque.
 3. Choisis tes jeux : l'application trouve toute seule ceux que ta clé peut lire (les tiens, et ceux des groupes où tu as un rôle). Tu peux aussi coller un lien.
 4. Relie ton jeu : l'écran « Relier mon jeu » donne un texte à coller à ton IA. Il installe le script [`roblox/MesStats.server.luau`](roblox/MesStats.server.luau), puis l'écran vérifie chaque maillon.
+
+### Être prévenu à chaque achat
+
+Réglages → **Notifications d'achat**, sur chaque appareil où tu les veux. La notification donne ta part (70 % du prix), l'article, le jeu et le prix payé ; la toucher ouvre les ventes du jeu.
+
+- **Dans le jeu** : le script complet (version 4) note chaque passe et chaque produit acheté. Un jeu qui a déjà un script plus ancien peut le garder et recevoir seulement [`roblox/MesStatsAchats.server.luau`](roblox/MesStatsAchats.server.luau) : « Relier mon jeu » regarde ce qui manque et donne le bon texte pour ton IA. Avec les deux, chaque achat n'est noté qu'une fois.
+- **Windows** : une vérification toutes les 15 secondes. Tant que les notifications sont activées, fermer la fenêtre laisse l'application près de l'horloge, sans moteur d'affichage. « Démarrer avec Windows » la lance sans fenêtre.
+- **Android** : une vérification toutes les 30 secondes écran allumé, toutes les 2 minutes écran éteint, toutes les 5 minutes en économie d'énergie. Android exige pour cela une petite notification permanente ; tu peux la masquer en restant appuyé dessus.
+- **Ce qu'un script ne voit pas** : les passes achetées sur la page du jeu, les serveurs privés et les abonnements. Quand Roblox baisse le prix dans le pays du joueur, le montant est une estimation, marquée « ≈ ».
+- Aucun serveur entre les deux : l'application relit la liste chez Roblox avec ta clé. Les achats faits avant d'activer les notifications ne sont pas annoncés.
 
 ### À plusieurs sur un même jeu
 
@@ -72,7 +82,7 @@ Elle répond à une question : après quelques jours de pub, faut-il continuer, 
 |---|---|---|
 | Temps de jeu | 25 | Minutes par joueur et par jour |
 | Retours | 25 | Rétention J1 (70 %) et J7 (30 %) |
-| Début de partie | 20 | Nouveaux partis avant 1 minute, joueurs de l'accueil d'abord |
+| Début de partie | 20 | Nouveaux partis avant 1 minute (le repère de Roblox), joueurs de l'accueil d'abord |
 | Clics | 10 | Ceux qui lancent le jeu après l'avoir vu sur l'accueil |
 | Argent | 10 | Part d'acheteurs et Robux par acheteur |
 | Amis | 10 | Jours joués avec des amis |
@@ -93,6 +103,8 @@ Roblox ne donne pas à une clé API les lectures, leur coût ni le temps de jeu 
 
 - La clé API, les comptes et les réglages sont dans le dossier privé de l'application, sur l'appareil. Ils ne sont pas chiffrés sur le disque : ne partage pas ce dossier.
 - L'application ne contacte que Roblox (`apis`, `games`, `groups`, `users` et `thumbnails.roblox.com`) et GitHub pour les mises à jour (`api.github.com`, et `github.com` quand tu touches « Mettre à jour »). Cette liste est fixée dans le code Rust ; la clé n'est envoyée qu'à `apis.roblox.com`. Les images des jeux viennent du serveur d'images de Roblox (`rbxcdn.com`).
+- Les 40 derniers achats du jeu sont notés dans sa mémoire chez Roblox (MemoryStore `MesStatsAchats`, 30 jours) : l'article, son prix et l'heure, sans aucun nom ni numéro de joueur.
+- Android : l'application demande à afficher des notifications, à surveiller en arrière-plan et à redémarrer avec le téléphone. Rien de tout cela ne sert tant que les notifications d'achat sont coupées.
 - Le script du jeu garde, pour chaque joueur, son premier jour, son dernier jour et son dernier jour d'achat, dans le DataStore `MesStatsJoueurs` (clé `u` suivie du numéro du joueur). Aucun pseudo, rien n'est envoyé ailleurs. Pour que Roblox efface ces lignes tout seul quand un joueur demande la suppression de ses données, ajoute un modèle de suppression dans Creator Hub → Data stores manager → RTBF Deletion : data store `MesStatsJoueurs`, clé `u{UserId}`.
 
 ## Limites connues
@@ -108,10 +120,10 @@ Roblox ne donne pas à une clé API les lectures, leur coût ni le temps de jeu 
 
 | Dossier | Rôle |
 |---|---|
-| `src-tauri/` | Cœur natif en Rust ([Tauri 2](https://tauri.app)) : stockage local, requêtes vers la liste de serveurs autorisés, ouverture des liens, mise à jour sur Windows (`src/maj.rs`). `installateur/` : ce qui permet à l'installateur de remplacer l'ancienne version sans question. |
+| `src-tauri/` | Cœur natif en Rust ([Tauri 2](https://tauri.app)) : stockage local, requêtes vers la liste de serveurs autorisés, ouverture des liens, mise à jour sur Windows (`src/maj.rs`), surveillance des achats (`src/veille.rs`), fenêtre, icône près de l'horloge et notifications de Windows (`src/bureau.rs`). `android/` : le service et les notifications d'Android, en Kotlin. `installateur/` : ce qui permet à l'installateur de remplacer l'ancienne version sans question. |
 | `ui/` | Interface en HTML, CSS et JavaScript, sans dépendance. `js/core` : base ; `js/data` : lecture et calculs ; `js/ui` : graphiques et morceaux d'écran ; `js/screens` : les écrans. |
-| `roblox/` | Script du jeu et texte à donner à son IA. Après une modification : `npm run script`, qui les recopie dans l'interface. |
-| `tests/` | Simulation du script et vérification des calculs (`npm test`, avec l'interpréteur [Luau](https://github.com/luau-lang/luau/releases)). |
+| `roblox/` | Script du jeu, petit script des achats, et textes à donner à son IA. Après une modification : `npm run script`, qui les recopie dans l'interface et vérifie que la partie « Achats » est la même dans les deux scripts. |
+| `tests/` | Simulation du script et vérification des calculs (`npm test`, avec l'interpréteur [Luau](https://github.com/luau-lang/luau/releases)). Le cœur Rust a ses propres tests : `cargo test --lib` dans `src-tauri/`. |
 | `site/` | Page de téléchargement (GitHub Pages). |
 
 ```
@@ -125,7 +137,7 @@ npm run format   # met le code en forme
 
 1. Change le numéro de version dans `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` et `package.json`, et le texte de `NOTES.md`. Le nom du fichier Windows (`MesStats-Setup-<version>.exe`) ne doit pas changer : l'application n'installe que celui-là.
 2. Onglet **Actions** → **Fabriquer les applications (Windows et Android)** → **Run workflow**.
-3. GitHub vérifie les calculs, fabrique le `.exe` et le `.apk`, lance les deux applications pour vérifier qu'elles démarrent, essaie la mise à jour sur un vrai Windows (par-dessus la version publiée, puis avec le bouton de l'application), et publie les fichiers dans **Releases**. L'application annonce alors la nouvelle version toute seule.
+3. GitHub vérifie les calculs, fabrique le `.exe` et le `.apk`, lance les deux applications pour vérifier qu'elles démarrent, essaie la mise à jour sur un vrai Windows (par-dessus la version publiée, puis avec le bouton de l'application) et les notifications d'achat (fenêtre fermée sur Windows, téléphone endormi sur Android), et publie les fichiers dans **Releases**. L'application annonce alors la nouvelle version toute seule.
 
 ### Signature Android fixe (conseillé)
 

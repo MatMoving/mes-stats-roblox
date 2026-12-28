@@ -5,13 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const here = new URL('.', import.meta.url).pathname;
 export function simuler(luau = process.env.LUAU || 'luau') {
-  const script = readFileSync(join(here, '../roblox/MesStats.server.luau'), 'utf8')
-    .replace(/^--!strict\n/, '')
-    .replace(/local function firstVisit\([\s\S]*?\nend\n/, 'local firstVisit = FIRST\n');
+  const lire = (name) => readFileSync(join(here, '../roblox/', name), 'utf8').replace(/^--!strict\n/, ''),
+    script = lire('MesStats.server.luau').replace(/local function firstVisit\([\s\S]*?\nend\n/, 'local firstVisit = FIRST\n'),
+    petit = lire('MesStatsAchats.server.luau');
   if (!script.includes('FIRST')) throw new Error('firstVisit introuvable dans le script');
   const sim = readFileSync(join(here, 'simulation.luau'), 'utf8');
   const file = join(mkdtempSync(join(tmpdir(), 'mes-stats-')), 'sim.luau');
-  writeFileSync(file, `local function SCRIPT(game, task, os, FIRST, _G)\n${script}\nend\n${sim}`);
+  writeFileSync(
+    file,
+    `local function SCRIPT(game, task, os, FIRST, _G, Enum)\n${script}\nend\nlocal function PETIT(game, task, os, _G, Enum)\n${petit}\nend\n${sim}`,
+  );
   return JSON.parse(execFileSync(luau, [file], { encoding: 'utf8', maxBuffer: 64e6 }).trim().split('\n').pop());
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) {

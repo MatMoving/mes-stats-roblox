@@ -5,7 +5,7 @@ import { btn, copyBtn, tag, gauge, rich, help, empty, skeleton } from '../ui/par
 import { chart, C } from '../ui/chart.js';
 import { slot } from '../ui/names.js';
 import { S, redraw, openWin, openPage, closeWin } from '../core/nav.js';
-import { me, gameOf } from '../core/store.js';
+import { cfg, setCfg, me, gameOf } from '../core/store.js';
 import { DAY, today, dayOf, dayName, int, short, mins, secs, pct, robux, usd, nf } from '../core/format.js';
 import { G, need, has } from '../data/roblox.js';
 import { lastKnown } from '../data/day.js';
@@ -176,6 +176,22 @@ const bars = (g, n) =>
 const openNote = (g, n) => () => openWin('note', { day: n.days ? null : n.to, span: n.days || 0 });
 
 // ---------- La carte du Résumé ----------
+// Réduite : la note, le verdict et sa raison. Développée : les six sujets, quoi corriger en premier et le test de pub. Le choix est retenu.
+const unfold = () =>
+  h(
+    'button',
+    {
+      class: 'unfold',
+      type: 'button',
+      'aria-expanded': String(!!cfg.pot),
+      onclick: () => {
+        setCfg('pot', !cfg.pot);
+        redraw();
+      },
+    },
+    cfg.pot ? 'Réduire' : 'Développer',
+    icon('down', 16),
+  );
 export function noteCard(g, game, to, days7) {
   const r = ready(g);
   if (!r.ok && !g.auth)
@@ -208,30 +224,40 @@ export function noteCard(g, game, to, days7) {
       testStrip(g, true),
     );
   }
-  const early = n.verdict === 'tot';
-  return h(
-    'section',
-    { class: `card pot rise lv${n.lv.id}`, key: 'note' },
-    h(
+  const early = n.verdict === 'tot',
+    open = cfg.pot,
+    head = h(
       'header',
       null,
       h('span', { class: 'ci' }, icon('gauge', 17)),
       h('div', { class: 'ct' }, h('h3', null, 'Potentiel', help('note')), h('p', null, crowd(n))),
-      h('div', { class: 'cr' }, sureTag(n)),
+      h('div', { class: 'cr' }, unfold()),
     ),
+    top = h(
+      'button',
+      { class: 'pt', type: 'button', 'aria-label': `Note de potentiel : ${n.p} sur 100. Voir le détail`, onclick: openNote(g, n) },
+      dial(n),
+      h(
+        'div',
+        null,
+        h('div', { class: 'words' }, h('span', { class: `tag lvt lv${n.lv.id}` }, n.word), open ? sureTag(n) : null),
+        h('h4', null, n.title),
+      ),
+    ),
+    why = h('p', { class: 'why' }, early ? `${lacks(n)} ` : null, rich(n.why));
+  if (!open) return h('section', { class: `card pot mini rise lv${n.lv.id}`, key: 'note' }, head, top, why);
+  return h(
+    'section',
+    { class: `card pot rise lv${n.lv.id}`, key: 'note' },
+    head,
     h(
       'div',
       { class: 'pg' },
       h(
         'div',
         { class: 'pa' },
-        h(
-          'button',
-          { class: 'pt', type: 'button', 'aria-label': `Note de potentiel : ${n.p} sur 100. Voir le détail`, onclick: openNote(g, n) },
-          dial(n),
-          h('div', null, h('span', { class: `tag lvt lv${n.lv.id}` }, n.word), h('h4', null, n.title)),
-        ),
-        h('p', { class: 'why' }, early ? `${lacks(n)} ` : null, rich(n.why)),
+        top,
+        why,
         n.more.length ? h('p', { class: 'also' }, icon(n.more[0].icon, 15), h('span', null, rich(n.more[0].text))) : null,
       ),
       h('div', { class: 'pb' }, bars(g, n), h('p', { class: 'mid' }, 'Le trait : le jeu du milieu, parmi ceux de ton genre.')),
@@ -401,13 +427,14 @@ function survivors(g, game) {
   if (!mine)
     return has(g, 'first') ? empty('info', 'Pas encore de nouveaux joueurs', 'Roblox publie cette courbe le lendemain.') : skeleton(1, 'tall');
   const till = 900,
+    five = stayAt(mine, 300),
     line = (q, name, color, main) => ({ id: name, name, color, area: main, p: q.p.filter((p) => p[0] <= till).map(([t, v]) => [t * 1000, v]) });
   return [
     h(
       'div',
       { class: 'figs top' },
-      h('div', { class: 'fig' }, h('small', null, 'Après 1 minute'), h('b', null, pct(stayAt(mine, 60)))),
-      h('div', { class: 'fig' }, h('small', null, 'Après 5 minutes'), h('b', null, pct(stayAt(mine, 300)))),
+      h('div', { class: 'fig' }, h('small', null, 'Partis avant 5 minutes'), h('b', null, five == null ? '—' : pct(100 - five))),
+      h('div', { class: 'fig' }, h('small', null, 'Encore là après 5 minutes'), h('b', null, pct(five))),
       h('div', { class: 'fig' }, h('small', null, 'La moitié est partie après'), h('b', null, mine.half ? secs(mine.half) : 'plus tard')),
     ),
     chart({
