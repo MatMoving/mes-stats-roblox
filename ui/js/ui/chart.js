@@ -3,6 +3,7 @@
 import { h, s, part, animate, still } from '../core/dom.js';
 import { icon } from './icons.js';
 import { DAY, HOUR, MIN, msDay, dayLong, dayOf, clock, nf, weekDay, dayNum } from '../core/format.js';
+import { cfg, setCfg } from '../core/store.js';
 
 // Palette vérifiée sur la couleur des cartes (contraste et daltonisme). Une couleur désigne toujours la même chose.
 export const C = {
@@ -36,30 +37,13 @@ const form = (color, x, y, r) => {
   return `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0Z`;
 };
 
-// ---------- Info-bulle ----------
-let tipEl = null;
-export function hideTip() {
-  if (tipEl) tipEl.classList.remove('on');
-}
-export function showTip(title, lines, x, y, foot) {
-  if (!tipEl) {
-    tipEl = h('div', { class: 'tip', role: 'status' });
-    document.body.append(tipEl);
-  }
-  tipEl.replaceChildren(
-    h('div', { class: 'tt' }, title),
-    ...lines.map((l) =>
-      h('div', { class: 'tl' }, h('i', { style: `background:${l.color}`, class: l.ghost ? 'gh' : '' }), h('span', null, l.name), h('b', null, l.v)),
-    ),
-    ...(foot ? [h('div', { class: 'tf ' + (foot.cls || '') }, foot.text)] : []),
-  );
-  tipEl.classList.add('on');
-  const w = tipEl.offsetWidth,
-    hh = tipEl.offsetHeight,
-    right = x + 16 + w < innerWidth - 8;
-  tipEl.style.transform = `translate(${Math.round(Math.max(8, right ? x + 16 : x - w - 16))}px,${Math.round(Math.max(8, Math.min(innerHeight - hh - 8, y - hh / 2)))}px)`;
-}
-addEventListener('scroll', hideTip, { passive: true, capture: true });
+// ---------- Les chiffres d'un point ----------
+// Toucher ou cliquer une courbe affiche tous ses chiffres à cet endroit, et ils restent. Un seul graphique à la fois :
+// toucher ailleurs les referme ; faire défiler la page, non.
+let held = null; // { node, drop } : le graphique qui montre ses chiffres
+addEventListener('click', (e) => held && e.target.isConnected && !held.node.contains(e.target) && held.drop(), true);
+export const dropTip = () => held && held.drop();
+let hinted = null; // la ligne d'aide, écrite sous un seul graphique tant qu'on n'a encore touché aucune courbe
 
 // Une durée depuis le début d'une partie : « 30 s », « 4 min 30 ».
 const lasting = (ms) => {
@@ -181,20 +165,22 @@ let uid = 0;
    gap : la ligne s'interrompt quand deux points sont plus éloignés que ça (un CTR n'existe pas les jours sans pub)
    hub : plusieurs courbes à comparer, comme sur le Creator Hub : valeurs affichées à côté des courbes, légende en dessous
      sel : abscisse mise en avant · flags : [{ x, text }] moments marqués · hide : { list, set } courbes masquées, à retenir */
-let busyChart = null; // le graphique qui montre ses valeurs : un seul à la fois
 export function chart(o) {
   return part('chart', 'div', o.hub ? 'chartbox hub' : 'chartbox', o, (node, first) => {
     let o = first,
       w = 0,
       off = new Set(first.hide ? first.hide.list : []),
       hot = null,
-      rest = 0,
       table = false,
       seen = still(),
       shown = null,
       stop = () => {},
       k = seen ? 1 : 0,
-      hoverX = null;
+      hoverX = null, // l'endroit montré
+      pin = null, // l'endroit gardé après un toucher ou un clic
+      press = null, // le toucher en cours : ce qui était gardé avant, et s'il a glissé
+      lifted = -1e9, // quand le doigt s'est levé : le clic qui suit est déjà traité
+      steps = false; // gardé au doigt : deux flèches pour avancer point par point
     const id = 'c' + ++uid,
       legend = h('div', { class: 'legend' }),
       svg = s('svg', { class: 'chart', role: 'img' }),
@@ -204,10 +190,11 @@ export function chart(o) {
       clip = s('rect', { x: 0, y: -20, height: 2000, width: 0 }),
       sheet = h('div', { class: 'tablewrap' }),
       tags = h('div', { class: 'tags' }),
-      view = h('div', { class: 'cvs' }, svg, tags);
+      view = h('div', { class: 'cvs' }, svg, tags),
+      hint = h('small', { class: 'taphint', hidden: true });
     svg.append(s('defs', null, s('clipPath', { id }, clip)), grid, marks, over);
-    if (first.hub || first.under) node.append(view, sheet, legend);
-    else node.append(legend, view, sheet);
+    if (first.hub || first.under) node.append(view, sheet, legend, hint);
+    else node.append(legend, view, sheet, hint);
     const live = () => o.series.filter((x) => !off.has(x.id));
     const L = () => (o.bare ? 0 : Math.max(26, ...ticksFor(target.y[1]).map((t) => label(t).length * 6.7 + 10)));
     const label = (v) => (o.axis || o.fmt)(Math.abs(v));
@@ -447,43 +434,42 @@ export function chart(o) {
         draw(target);
       });
     }
+    const points = () => [...new Set(live().flatMap((q) => q.p.map((p) => p[0])))].sort((a, b) => a - b);
+    const closest = (xs, x) => (xs.length ? xs.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a)) : null);
+    // Les courbes qui ont un chiffre à cet endroit. Une suite (prévision, pas encore validé) commence au dernier point de la vraie courbe : on ne le dit pas deux fois.
+    function at(x) {
+      const l = live()
+        .map((q) => ({ q, p: q.p.find((y) => y[0] === x) }))
+        .filter((z) => z.p);
+      return l.filter((z) => !((z.q.soon || z.q.wait) && l.some((y) => y !== z && y.q.color === z.q.color && !y.q.ghost && !y.q.guide)));
+    }
     function hover() {
-      const list = live(),
-        xs = [...new Set(list.flatMap((q) => q.p.map((p) => p[0])))];
-      if (!xs.length || !box) return;
-      const x = xs.reduce((a, b) => (Math.abs(b - hoverX) < Math.abs(a - hoverX) ? b : a)),
-        px = box.X(x),
+      const x = closest(points(), hoverX);
+      if (x == null || !box) return;
+      const px = box.X(x),
+        list = at(x),
         kids = [s('line', { x1: px, x2: px, y1: box.t, y2: box.t + box.ph, class: 'cross' })];
-      if (o.hub) {
-        const seenAt = list.map((q) => ({ q, p: q.p.find((y) => y[0] === x) })).filter((z) => z.p);
-        for (const { q, p } of seenAt) {
-          const y = box.Y(p[1]);
+      for (const { q, p } of list) {
+        const y = box.Y(p[1]);
+        if (o.hub)
           kids.push(
             s('circle', { cx: px, cy: y, r: 10, fill: q.color, class: 'halo' }),
             s('path', { d: form(q.color, px, y, 5.2), fill: q.color, class: 'pt' }),
           );
-        }
-        over.replaceChildren(...kids);
-        pills(x, seenAt, px);
-        readout(x);
-        return x;
+        else if ((!o.type || o.type === 'line') && !q.guide)
+          kids.push(
+            s('circle', {
+              cx: px,
+              cy: y,
+              r: q.dots ? 6.5 : 4.5,
+              fill: q.ghost ? 'var(--mut)' : (q.dots && q.dots(p)) || q.color,
+              class: 'end',
+            }),
+          );
       }
-      if (!o.type || o.type === 'line')
-        for (const q of list) {
-          const p = q.p.find((y) => y[0] === x);
-          if (p && !q.guide)
-            kids.push(
-              s('circle', {
-                cx: px,
-                cy: box.Y(p[1]),
-                r: q.dots ? 6.5 : 4.5,
-                fill: q.ghost ? 'var(--mut)' : (q.dots && q.dots(p)) || q.color,
-                class: 'end',
-              }),
-            );
-        }
       over.replaceChildren(...kids);
-      return x;
+      pills(x, list, px);
+      readout(x);
     }
     const dayText = (x) =>
       o.tipX
@@ -493,39 +479,87 @@ export function chart(o) {
           : o.x === 'hour'
             ? `${new Date(x).getHours()} h – ${(new Date(x).getHours() + 1) % 24} h`
             : clock(x);
-    // Une étiquette par courbe, à côté de son point ; elles s'écartent pour ne jamais se recouvrir.
+    // Les chiffres d'une courbe à cet endroit : [{ y, name, v, color }]. Une prévision donne aussi ce qui est déjà compté, un ancien jour ce que l'application avait calculé.
+    function figures({ q, p }) {
+      const color = (q.dots && q.dots(p)) || q.color,
+        more = p[3] || {},
+        one = { y: box.Y(p[1]), name: q.guide ? `Repère ${q.name}` : q.name, v: o.fmt(p[1]), color, thin: q.ghost || q.guide, hot: q.id === hot };
+      if (more.now != null)
+        return [
+          { ...one, name: 'Prévu ce soir', v: `≈ ${one.v}`, thin: true },
+          { ...one, name: 'Compté pour l’instant', v: o.fmt(more.now), y: box.Y(more.now), color: q.color },
+        ];
+      if (q.soon) return [{ ...one, name: 'Prévu', v: `≈ ${one.v}`, thin: true }];
+      return more.app != null ? [one, { y: box.Y(more.app), name: 'Calcul de l’appli', v: o.fmt(more.app), color: '#8d8178', thin: true }] : [one];
+    }
+    // La petite phrase au-dessus des chiffres : l'écart avec hier, le total, ou d'où vient le chiffre.
+    function remark(x, list) {
+      const own = o.foot && o.foot(x);
+      if (own) return own;
+      if (o.type === 'stack' && list.length > 1) return { text: `Total ${o.fmt(list.reduce((a, z) => a + z.p[1], 0))}` };
+      if (o.vs) {
+        const [a, b] = o.vs.map((id) => list.find((z) => z.q.id === id));
+        if (a && b && b.p[1]) {
+          const v = (a.p[1] / b.p[1] - 1) * 100;
+          return { text: `${v >= 0 ? '▲' : '▼'} ${nf(Math.abs(v) < 10 ? 1 : 0).format(Math.abs(v))} % ${o.vs[2]}`, cls: v >= 0 ? 'g' : 'b' };
+        }
+      }
+      if (o.hub) return null;
+      const src = list.map((z) => z.p[2]).find((z) => z === 'appli' || z === 'cours');
+      return src ? { text: src === 'cours' ? 'Journée en cours, calculée en direct' : 'Calculé par l’appli' } : null;
+    }
+    // Une étiquette par chiffre, à côté de son point ; elles s'écartent pour ne jamais se recouvrir. Le jour est écrit dessous.
     function pills(x, list, px) {
-      const made = list.map(({ q, p }) => ({
-          y: box.Y(p[1]) - 13,
+      const made = list.flatMap(figures).map((f) => ({
+          y: f.y - 13,
           el: h(
             'div',
-            { class: 'pl' + (q.id === hot ? ' hot' : '') },
-            h('i', { style: `background:${q.color}` }),
-            h('span', null, q.name),
-            h('b', null, o.fmt(p[1])),
+            { class: 'pl' + (f.hot ? ' hot' : '') },
+            h('i', { style: `background:${f.color}`, class: f.thin ? 'gh' : '' }),
+            h('span', null, f.name),
+            h('b', null, f.v),
           ),
         })),
-        when = h('div', { class: 'pl day' }, dayText(x));
-      tags.replaceChildren(...made.map((m) => m.el), when);
+        note = remark(x, list),
+        both = steps && pin === x,
+        xs = both ? points() : [],
+        arrow = (n, label) =>
+          h('button', { type: 'button', 'data-go': n, 'aria-label': label, disabled: x === (n < 0 ? xs[0] : xs[xs.length - 1]) }, n < 0 ? '‹' : '›'),
+        when = h(
+          'div',
+          { class: 'pl day' + (both ? ' both' : '') },
+          both ? arrow(-1, 'Point d’avant') : null,
+          h('span', null, dayText(x)),
+          both ? arrow(1, 'Point d’après') : null,
+        );
       made.sort((a, b) => a.y - b.y);
-      const step = 28,
-        floor = box.H - 51; // juste au-dessus de l'étiquette du jour
+      if (note) made.unshift({ y: (made.length ? made[0].y : 26) - 26, el: h('div', { class: 'pl foot ' + (note.cls || '') }, note.text) });
+      tags.replaceChildren(...made.map((m) => m.el), when);
+      const left = px > w * 0.52,
+        room = left ? px - 17 : w - px - 17;
+      // une seule étiquette, trop large pour tenir à côté : elle passe au-dessus de son point au lieu de le cacher
+      if (made.length === 1 && made[0].el.offsetWidth > room) made[0].y += made[0].y > 30 ? -29 : 29;
+      const floor = box.H - (both ? 58 : 51), // juste au-dessus de l'étiquette du jour
+        step = Math.min(28, Math.max(23, floor / Math.max(1, made.length - 1)));
+      // un repère plus haut que l'axe s'écrit tout en haut
       made.forEach((m, i) => {
-        if (i) m.y = Math.max(m.y, made[i - 1].y + step);
+        m.y = Math.max(m.y, i ? made[i - 1].y + step : 0);
       });
       for (let i = made.length - 1, top = floor; i >= 0; i--) {
-        made[i].y = Math.max(0, Math.min(made[i].y, top));
+        made[i].y = Math.min(made[i].y, top);
         top = made[i].y - step;
       }
-      const left = px > w * 0.52,
+      const up = Math.max(0, -made.reduce((a, m) => Math.min(a, m.y), 0)), // trop d'étiquettes pour la hauteur : tout descend
         put = (n, a, b) => {
           n.style.transform = `translate(${Math.round(a)}px,${Math.round(b)}px)`;
         };
       for (const m of made) {
         const z = m.el.offsetWidth;
-        put(m.el, left ? Math.max(2, px - z - 15) : Math.min(w - z - 2, px + 15), m.y);
+        put(m.el, left ? Math.max(2, px - z - 15) : Math.max(2, Math.min(w - z - 2, px + 15)), m.y + up);
       }
-      put(when, Math.max(2, Math.min(w - when.offsetWidth - 2, px - when.offsetWidth / 2)), box.H - 23);
+      // avec les flèches, l'étiquette reste au milieu : on peut toucher plusieurs fois sans la poursuivre
+      const z = when.offsetWidth;
+      put(when, both ? (w - z) / 2 : Math.max(2, Math.min(w - z - 2, px - z / 2)), box.H - (both ? 29 : 23) + up);
     }
     // Les chiffres de la légende : ceux du jour touché, sinon du jour mis en avant, sinon du dernier jour.
     function readout(x) {
@@ -554,71 +588,56 @@ export function chart(o) {
       hot = q;
       return shown && k >= 1 ? draw(shown) : null;
     }
-    function point(e) {
-      const r = svg.getBoundingClientRect();
-      if (!box || !shown) return;
-      const u = (e.clientX - r.left - box.l) / (r.width - box.l - box.r);
-      if (u < -0.06 || u > 1.06) return leave();
-      clearTimeout(rest);
-      if (busyChart && busyChart !== leave) busyChart();
-      busyChart = leave;
-      hoverX = shown.x[0] + u * (shown.x[1] - shown.x[0]);
-      if (o.hub) {
-        const x = hover(),
-          near = live()
-            .map((q) => ({ q, p: q.p.find((y) => y[0] === x) }))
-            .filter((z) => z.p)
-            .sort((a, b) => Math.abs(box.Y(a.p[1]) - e.clientY + r.top) - Math.abs(box.Y(b.p[1]) - e.clientY + r.top))[0];
-        light(near ? near.q.id : null);
-        return;
-      }
-      const x = hover(),
-        rowsAt = live()
-          .map((q) => ({ q, p: q.p.find((y) => y[0] === x) }))
-          .filter((z) => z.p);
-      const title = dayText(x);
-      let foot = null;
-      if (o.vs) {
-        const a = rowsAt.find((z) => z.q.id === o.vs[0]),
-          b = rowsAt.find((z) => z.q.id === o.vs[1]);
-        if (a && b && b.p[1]) {
-          const v = (a.p[1] / b.p[1] - 1) * 100;
-          foot = { text: `${v >= 0 ? '▲' : '▼'} ${nf(Math.abs(v) < 10 ? 1 : 0).format(Math.abs(v))} % ${o.vs[2]}`, cls: v >= 0 ? 'g' : 'b' };
-        }
-      }
-      const src = rowsAt.map((z) => z.p[2]).find((z) => z === 'appli' || z === 'cours');
-      if (!foot && src) foot = { text: src === 'cours' ? 'Journée en cours, calculée en direct' : 'Calculé par l’appli' };
-      if (o.foot) foot = o.foot(x) || foot;
-      if (o.type === 'stack' && rowsAt.length > 1) foot = { text: `Total ${o.fmt(rowsAt.reduce((a, z) => a + z.p[1], 0))}` };
-      const line = (z) => {
-        const color = (z.q.dots && z.q.dots(z.p)) || z.q.color,
-          more = z.p[3] || {},
-          one = { name: z.q.name, color, ghost: z.q.ghost || z.q.guide, v: o.fmt(z.p[1]) };
-        if (more.now != null)
-          return [
-            { ...one, name: 'Prévu ce soir', ghost: true, v: `≈ ${one.v}` },
-            { ...one, name: 'Compté pour l’instant', color: z.q.color, v: o.fmt(more.now) },
-          ];
-        if (z.q.soon) return [{ ...one, ghost: true, v: `≈ ${one.v}` }];
-        return more.app != null ? [one, { name: 'Calcul de l’appli', color: 'var(--mut)', ghost: true, v: o.fmt(more.app) }] : [one];
-      };
-      showTip(title, rowsAt.flatMap(line), e.clientX, e.clientY, foot);
+    // Le point sous le doigt ou la souris. Au doigt, toucher les bords donne le premier ou le dernier.
+    function under(e) {
+      if (!box || !shown) return null;
+      const r = svg.getBoundingClientRect(),
+        px = ((e.clientX - r.left) * w) / (r.width || 1);
+      if (e.pointerType !== 'touch' && (px < box.l - 14 || px > w - box.r + 14)) return null;
+      const xs = points();
+      return xs.length ? xs.reduce((a, b) => (Math.abs(box.X(b) - px) < Math.abs(box.X(a) - px) ? b : a)) : null;
     }
-    function leave(e) {
-      clearTimeout(rest);
-      if (e && e.type === 'pointerleave' && e.pointerType === 'touch') {
-        rest = setTimeout(leave, 7000); // au doigt, les valeurs restent un moment après le toucher
-        return;
-      }
-      if (busyChart === leave) busyChart = null;
-      hoverX = null;
+    // Montre les chiffres d'un point. e : le doigt ou la souris, pour épaissir la courbe la plus proche.
+    function look(x, e) {
+      if (held && held.node !== node) held.drop();
+      held = { node, drop };
+      hoverX = x;
+      if (!o.hub || !e) return hover();
+      const y = e.clientY - svg.getBoundingClientRect().top,
+        near = at(x).sort((a, b) => Math.abs(box.Y(a.p[1]) - y) - Math.abs(box.Y(b.p[1]) - y))[0];
+      return light(near ? near.q.id : null);
+    }
+    function drop() {
+      if (held && held.node === node) held = null;
+      pin = hoverX = null;
+      steps = false;
       over.replaceChildren();
       tags.replaceChildren();
-      hideTip();
-      if (o.hub) {
-        readout(null);
-        light(null);
-      }
+      readout(null);
+      if (o.hub) light(null);
+    }
+    // La souris s'en va, ou le doigt faisait défiler la page : on revient au point gardé.
+    const back = () => (pin != null ? look(pin) : hoverX != null ? drop() : null);
+    // Le toucher ou le clic est fini : ce point reste affiché. Le retoucher le referme.
+    function settle(e) {
+      const x = under(e),
+        was = press;
+      press = null;
+      if (x == null) return back();
+      if (was && was.pin === x && !was.slid) return drop();
+      pin = x;
+      steps = e.pointerType !== 'mouse';
+      look(x, e);
+      if (!cfg.tap) setCfg('tap', true);
+      if (hinted) hinted.hidden = true;
+      return o.pick && e.pointerType === 'mouse' ? o.pick(x) : null;
+    }
+    function step(n) {
+      const xs = points(),
+        x = xs[xs.indexOf(closest(xs, pin)) + n];
+      if (x == null) return;
+      pin = x;
+      look(x);
     }
     const flip = (q) => {
       if (off.has(q.id)) off.delete(q.id);
@@ -737,15 +756,65 @@ export function chart(o) {
       }
     }
     head();
-    svg.addEventListener('pointermove', point);
-    svg.addEventListener('pointerdown', point);
-    svg.addEventListener('pointerleave', leave);
-    svg.addEventListener('pointercancel', leave);
-    svg.addEventListener('click', (e) => {
-      if (!o.pick || e.pointerType === 'touch') return;
-      const x = hoverX == null ? null : hover();
-      if (x != null) o.pick(x);
+    const on = (t, f) => svg.addEventListener(t, f);
+    on('pointerdown', (e) => {
+      const x = under(e),
+        touch = e.pointerType === 'touch';
+      press = { pin, x: e.clientX, y: e.clientY, slid: false, on: !touch, wait: 0 };
+      if (x == null) return;
+      // Au doigt, on attend de savoir s'il fait défiler la page : les étiquettes ne clignotent pas au passage.
+      if (touch)
+        press.wait = setTimeout(() => {
+          press.on = true;
+          look(x, e);
+        }, 120);
+      else look(x, e);
     });
+    on('pointermove', (e) => {
+      if (press) {
+        const dx = Math.abs(e.clientX - press.x),
+          dy = Math.abs(e.clientY - press.y);
+        if (dx + dy > 9) press.slid = true;
+        if (!press.on) {
+          if (dx < 8 || dx < dy) return;
+          clearTimeout(press.wait);
+          press.on = true;
+        }
+      }
+      const x = under(e);
+      if (x != null) look(x, e);
+      else back();
+    });
+    on('pointerup', (e) => {
+      if (press) clearTimeout(press.wait);
+      if (e.pointerType !== 'touch') return;
+      lifted = e.timeStamp;
+      settle(e);
+    });
+    on('pointercancel', () => {
+      if (press) clearTimeout(press.wait);
+      press = null;
+      back();
+    });
+    on('pointerleave', (e) => e.pointerType !== 'touch' && back());
+    on('click', (e) => e.timeStamp - lifted > 700 && settle(e));
+    // Les flèches de l'étiquette du jour. Elles répondent dès qu'on appuie : l'étiquette peut être redessinée entre-temps.
+    for (const type of ['pointerdown', 'click'])
+      tags.addEventListener(type, (e) => {
+        const b = e.target.closest('[data-go]');
+        if (!b || (type === 'click' && e.timeStamp - lifted < 700)) return;
+        lifted = e.timeStamp;
+        step(Number(b.dataset.go));
+      });
+    // L'aide, sous un seul graphique, jusqu'au premier toucher. Attendre un instant : l'écran d'avant s'en va.
+    const help = setTimeout(() => {
+      if (cfg.tap || first.bare || (hinted && hinted.isConnected)) return;
+      hinted = hint;
+      hint.textContent = matchMedia('(pointer: coarse)').matches
+        ? 'Touche la courbe pour voir ses chiffres, point par point.'
+        : 'Clique sur la courbe pour garder ses chiffres affichés.';
+      hint.hidden = false;
+    }, 500);
     const ro = new ResizeObserver(() => {
       const n = Math.round(node.clientWidth);
       if (n && n !== w) {
@@ -770,16 +839,29 @@ export function chart(o) {
       update: (n) => {
         o = n;
         if (n.hide) off = new Set(n.hide.list);
+        hint.hidden = hint.hidden || cfg.tap;
+        if (hoverX != null) {
+          // le point gardé suit ses données ; s'il n'existe plus dans la nouvelle période, on referme
+          const xs = points(),
+            keep = pin ?? hoverX,
+            x = closest(xs, keep);
+          if (x == null || Math.abs(x - keep) > (1.5 * (xs[xs.length - 1] - xs[0])) / Math.max(1, xs.length - 1)) drop();
+          else if (pin != null) {
+            if (hoverX === pin) hoverX = x;
+            pin = x;
+          }
+        }
         head();
         go(520);
       },
       stop: () => {
         stop();
-        clearTimeout(rest);
-        if (busyChart === leave) busyChart = null;
+        clearTimeout(help);
+        if (press) clearTimeout(press.wait);
+        if (held && held.node === node) held = null;
+        if (hinted === hint) hinted = null;
         ro.disconnect();
         io.disconnect();
-        if (hoverX != null) hideTip();
       },
     };
   });

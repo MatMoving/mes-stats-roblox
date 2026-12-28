@@ -81,6 +81,7 @@ Chez Roblox, une journée va de minuit à minuit UTC : elle se termine à 1 h du
 - **Récompenses créateur** : seul Roblox peut les compter, car un script ne sait pas qui est « dépensier actif ». L'application lit le chiffre de Roblox, par jour et par type ; il arrive un à deux jours après, en tirets tant qu'il n'est pas validé. Les Robux restent bloqués 60 jours : l'écran Ventes donne la date des premiers. Ce chiffre n'est pas dans la documentation publique de l'API. Si Roblox le refuse à la clé, l'application l'estime d'après le nombre de dépensiers actifs et leur temps de jeu, l'écrit avec « ≈ » et redemande le vrai toutes les six heures. Cette estimation peut se tromper de moitié.
 - L'écran **Algorithme** suit ce que Roblox dit regarder pour l'accueil ([documentation](https://create.roblox.com/docs/discovery)) ; seuls les joueurs venus de l'accueil y comptent.
 - Dans l'application, chaque chiffre a un bouton « i » qui explique ce qu'il veut dire et comment il est obtenu.
+- Toucher une courbe, ou cliquer dessus, affiche tous ses chiffres à cet endroit : une étiquette à côté de chaque point, le jour ou l'heure en dessous. Ils restent jusqu'à ce qu'on touche ailleurs. Au doigt, glisser parcourt la courbe et deux flèches avancent d'un point. Le bouton « tableau » de chaque graphique donne tous les chiffres d'un coup.
 
 Le script et les calculs sont comparés à une simulation de plusieurs jours sur plusieurs serveurs, avec des pannes : voir [`tests/`](tests).
 

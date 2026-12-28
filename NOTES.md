@@ -1,4 +1,10 @@
-Les récompenses créateur arrivent dans l'application : les Robux que Roblox te donne en plus de tes ventes, jour par jour.
+Les récompenses créateur arrivent dans l'application, et tu peux toucher n'importe quel graphique pour voir ses chiffres.
+
+**Nouveau : touche un graphique**
+
+- Touche une courbe, ou clique dessus : tous ses chiffres s'affichent à côté des points, avec le jour ou l'heure en dessous, comme sur le Creator Hub. Ça marche sur tous les graphiques.
+- **Ils restent affichés**, même si tu fais défiler la page. Glisse le doigt pour parcourir la courbe ; les flèches ‹ › avancent d'un point. Touche ailleurs, ou le même point, pour refermer.
+- Une petite courbe dans une case s'ouvre en grand quand tu la touches.
 
 **Nouveau : les récompenses créateur**
 

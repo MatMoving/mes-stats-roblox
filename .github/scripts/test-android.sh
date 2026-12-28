@@ -50,17 +50,17 @@ fi
 
 # Photos : la démonstration, sur l'accueil puis dans un jeu. Une photo manquée ne fait pas échouer la fabrication.
 mkdir -p photos
-toucher() { # touche au milieu du premier élément qui contient ce texte ; $2 : pas plus bas que ça (la barre du bas recouvre la page)
+toucher() { # touche au milieu du premier élément qui contient ce texte ; $2 : pas plus bas que ça (la barre du bas recouvre la page) ; $3 : pas plus haut
   adb shell uiautomator dump /sdcard/ecran.xml >/dev/null 2>&1 || true
   adb exec-out cat /sdcard/ecran.xml > ecran.xml 2>/dev/null || true
   local point
-  point=$(python3 - "$1" "${2:-9999}" <<'PY'
+  point=$(python3 - "$1" "${2:-9999}" "${3:-0}" <<'PY'
 import re, sys
 for noeud in re.findall(r'<node [^>]*>', open('ecran.xml', encoding='utf8', errors='ignore').read()):
     if sys.argv[1] in noeud:
         b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', noeud)
         x1, y1, x2, y2 = map(int, b.groups())
-        if x2 > x1 and y2 > y1 and (y1 + y2) // 2 <= int(sys.argv[2]):
+        if x2 > x1 and y2 > y1 and int(sys.argv[3]) <= (y1 + y2) // 2 <= int(sys.argv[2]):
             print((x1 + x2) // 2, (y1 + y2) // 2)
             break
 PY
@@ -73,14 +73,40 @@ toucher "Voir une d" && sleep 9 && adb exec-out screencap -p > photos/android-je
 adb shell input swipe 160 520 160 120 500 && sleep 2 && adb shell input swipe 160 400 160 250 500 && sleep 2 || true
 toucher "Bataille de Coussins" && sleep 9 && adb exec-out screencap -p > photos/android-resume.png || true
 toucher "Direct" && sleep 7 && adb exec-out screencap -p > photos/android-direct.png || true
+
+# ---------- Toucher une courbe ----------
+# Ses chiffres s'affichent à côté des points et restent, avec deux flèches pour changer de jour. Essayé ici avec le vrai moteur d'affichage d'Android.
+rate=0
+verifier() { if [ "$2" = "$3" ]; then echo "ok  $1"; else echo "ÉCHEC : $1 (« $2 » au lieu de « $3 »)"; rate=1; fi; }
+fleches() { # les flèches « Point d'avant » et « Point d'après » ne sont là que si un point est gardé
+  adb shell uiautomator dump /sdcard/ecran.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ecran.xml > ecran.xml 2>/dev/null || true
+  if grep -q "Point d" ecran.xml; then echo oui; else echo non; fi
+}
+echo "--- Toucher une courbe ---"
+toucher '"Joueurs"' 640 560 && sleep 7 || true
+courbe=0
+for _ in $(seq 1 8); do
+  if toucher "Déjà venus, " 480 170; then courbe=1; break; fi # l'image de la courbe porte le nom de toutes ses lignes
+  adb shell input swipe 160 440 160 280 400; sleep 2
+done
+if [ "$courbe" = 1 ]; then
+  sleep 2
+  verifier "toucher une courbe montre ses chiffres" "$(fleches)" oui
+  adb exec-out screencap -p > photos/android-courbe.png || true
+  sleep 9
+  verifier "ils restent affichés" "$(fleches)" oui
+else
+  adb exec-out screencap -p > photos/android-courbe.png || true
+  echo "ÉCHEC : la courbe des joueurs n'a pas été trouvée, regarder les photos."
+  rate=1
+fi
 toucher '"Plus"' && sleep 3 && toucher '"Pubs"' && sleep 8 && adb exec-out screencap -p > photos/android-pubs.png || true
 # ---------- Notifications d'achat ----------
 # Un compte d'essai avec les notifications activées. Sa clé n'existe pas : Roblox la refuse (« droit »), ce qui prouve que la
 # surveillance l'a bien interrogé. On ferme ensuite l'application, on endort le téléphone, puis on réinstalle l'APK.
 echo "--- Notifications d'achat ---"
 DONNEES=/data/data/$PKG
-rate=0
-verifier() { if [ "$2" = "$3" ]; then echo "ok  $1"; else echo "ÉCHEC : $1 (« $2 » au lieu de « $3 »)"; rate=1; fi; }
 processus() { adb shell ps -A -o NAME | tr -d '\r' | grep -cx "$1"; }
 passage() { # moment et état de la dernière vérification : « 1798465481 droit »
   adb shell cat "$DONNEES/achats-vus.json" 2>/dev/null | python3 -c 'import json, sys; d = json.load(sys.stdin); print(d["at"], d["state"])' 2>/dev/null || echo "0 rien"

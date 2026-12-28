@@ -95,10 +95,8 @@ function lines(g, from, to, o = {}) {
     whole: true,
     under: true,
     series: [
-      ok.length ? { id: 'ok', name: 'Validées par Roblox', color: COLOR, p: ok, fill: true } : null,
-      wait.length
-        ? { id: 'wait', name: est ? 'Estimation de l’appli' : 'Pas encore validées par Roblox', color: COLOR, p: wait, fill: true, wait: true }
-        : null,
+      ok.length ? { id: 'ok', name: 'Validées', color: COLOR, p: ok, fill: true } : null,
+      wait.length ? { id: 'wait', name: est ? 'Estimation de l’appli' : 'Pas encore validées', color: COLOR, p: wait, fill: true, wait: true } : null,
     ].filter(Boolean),
     ...o,
   });

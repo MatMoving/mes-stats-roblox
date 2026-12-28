@@ -2,7 +2,7 @@
 import { me, saveDb } from './store.js';
 import { closePop } from '../ui/parts.js';
 import { firstPage, dragging } from '../ui/ordre.js';
-import { hideTip } from '../ui/chart.js';
+import { dropTip } from '../ui/chart.js';
 import { still } from './dom.js';
 
 // day : jour choisi dans le Résumé (null = le plus récent) · weekEnd : dernier jour de la semaine affichée
@@ -40,7 +40,7 @@ export const redraw = () => {
 const depth = () => (history.state && history.state.n) || 0;
 const route = () => ({ view: S.view, id: S.id, page: S.page });
 function show(r) {
-  hideTip();
+  dropTip();
   closePop();
   S.win = null;
   Object.assign(S, { view: r.view, id: r.id || S.id, page: r.page || S.page });
@@ -55,7 +55,7 @@ export const onWin = (fn) => {
   opened = fn;
 };
 export function openWin(k, o = {}) {
-  hideTip();
+  dropTip();
   closePop();
   opener = document.activeElement;
   S.win = { id: S.id, span: '', cut: '', day: null, ...o, k };
@@ -66,7 +66,7 @@ export function openWin(k, o = {}) {
 }
 export function closeWin() {
   if (!S.win) return false;
-  hideTip();
+  dropTip();
   closePop();
   S.win = null;
   const n = document.querySelector('.winveil');

@@ -21,6 +21,7 @@ export const CFG = {
   cohort: 'part',
   pot: false, // la carte Potentiel du Résumé : développée ou réduite
   off: {},
+  tap: false, // a déjà touché une courbe : l'aide sous le premier graphique n'est plus utile
   motion: true,
   sort: 'live',
   hidden: {},

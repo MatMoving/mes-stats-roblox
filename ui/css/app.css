@@ -3496,15 +3496,13 @@ code {
 .lg:hover {
   background: var(--up);
 }
-.lg i,
-.tip i {
+.lg i {
   flex: none;
   width: 10px;
   height: 10px;
   border-radius: 3.5px;
 }
-.lg i.gh,
-.tip i.gh {
+.lg i.gh {
   height: 3px;
   border-radius: 2px;
 }
@@ -3520,63 +3518,11 @@ code {
 .lg.tb.on {
   color: var(--acc2);
 }
-.tip {
-  position: fixed;
-  z-index: 60;
-  left: 0;
-  top: 0;
-  min-width: 150px;
-  max-width: 280px;
-  padding: 10px 12px;
-  border-radius: 13px;
-  background: var(--up2);
-  border: 1px solid var(--line2);
-  box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.65);
-  font-size: 13px;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.tip.on {
-  opacity: 1;
-}
-.tip .tt {
-  font-weight: 620;
-  margin-bottom: 6px;
-}
-.tip .tt::first-letter {
-  text-transform: uppercase;
-}
-.tip .tl {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink2);
-}
-.tip .tl span {
-  flex: 1;
-}
-.tip b {
-  color: var(--ink);
-  font: 620 13.5px var(--num);
-  font-variant-numeric: tabular-nums;
-}
-.tip .tf {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line2);
-  color: var(--mut);
-  font-size: 12.5px;
-}
-.tip .tf.g {
-  color: var(--good);
-}
-.tip .tf.b {
-  color: var(--bad);
-}
-/* Courbes à comparer, comme sur le Creator Hub : étiquettes à côté des points, légende en dessous */
+/* Les chiffres d'un point, comme sur le Creator Hub : une étiquette à côté de chaque courbe, le jour en dessous */
 .cvs {
   position: relative;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .tags {
   position: absolute;
@@ -3606,6 +3552,10 @@ code {
   height: 8px;
   border-radius: 50%;
 }
+.pl i.gh {
+  height: 3px;
+  border-radius: 2px;
+}
 .pl b {
   font: 660 13px var(--num);
   font-variant-numeric: tabular-nums;
@@ -3619,8 +3569,65 @@ code {
   font-size: 11.5px;
   border-radius: 7px;
 }
-.pl.day::first-letter {
+.pl.day::first-letter,
+.pl.day span::first-letter {
   text-transform: uppercase;
+}
+.pl.day span {
+  flex: 1;
+  text-align: center;
+}
+/* gardé au doigt : deux flèches pour passer d'un point à l'autre */
+.pl.day.both {
+  height: 30px;
+  min-width: 228px;
+  padding: 0;
+  font-size: 12.5px;
+  border-radius: 10px;
+}
+.pl.day button {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 30px;
+  padding: 0 0 3px;
+  font: 600 22px/1 var(--num);
+  color: inherit;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.pl.day button::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+.pl.day button:disabled {
+  opacity: 0.28;
+}
+.pl.foot {
+  height: 24px;
+  background: var(--up2);
+  color: var(--ink2);
+  border: 1px solid var(--line2);
+  font-size: 12px;
+}
+.pl.foot.g {
+  color: var(--good);
+}
+.pl.foot.b {
+  color: var(--bad);
+}
+.taphint {
+  display: block;
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.taphint[hidden] {
+  display: none;
 }
 .hub .gl {
   stroke: var(--line2);
