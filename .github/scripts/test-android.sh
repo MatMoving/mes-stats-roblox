@@ -50,17 +50,17 @@ fi
 
 # Photos : la démonstration, sur l'accueil puis dans un jeu. Une photo manquée ne fait pas échouer la fabrication.
 mkdir -p photos
-toucher() { # touche au milieu du premier élément qui contient ce texte
+toucher() { # touche au milieu du premier élément qui contient ce texte ; $2 : pas plus bas que ça (la barre du bas recouvre la page)
   adb shell uiautomator dump /sdcard/ecran.xml >/dev/null 2>&1 || true
   adb exec-out cat /sdcard/ecran.xml > ecran.xml 2>/dev/null || true
   local point
-  point=$(python3 - "$1" <<'PY'
+  point=$(python3 - "$1" "${2:-9999}" <<'PY'
 import re, sys
 for noeud in re.findall(r'<node [^>]*>', open('ecran.xml', encoding='utf8', errors='ignore').read()):
     if sys.argv[1] in noeud:
         b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', noeud)
         x1, y1, x2, y2 = map(int, b.groups())
-        if x2 > x1 and y2 > y1:
+        if x2 > x1 and y2 > y1 and (y1 + y2) // 2 <= int(sys.argv[2]):
             print((x1 + x2) // 2, (y1 + y2) // 2)
             break
 PY
@@ -131,11 +131,15 @@ read -r avant _ <<< "$(passage)"
 adb install -r "$APK" > /dev/null
 verifier "après une mise à jour, elle repart toute seule" "$(apres "$avant" 60)" droit
 
-# La notification d'essai, envoyée depuis les Réglages. Une photo manquée ne fait pas échouer la fabrication.
-adb shell am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 10
-toucher '"Réglages"' && sleep 4
+# La notification d'essai, envoyée depuis les Réglages. Un bouton introuvable ou une photo manquée ne fait pas échouer la fabrication ;
+# une notification demandée et jamais affichée, si.
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+# Juste après l'ouverture, Android ne donne pas encore le contenu de la page : on recommence jusqu'à ce qu'il arrive.
+for _ in $(seq 1 8); do sleep 5; toucher '"Réglages"' && break; done
+sleep 4
+demande=0
 for _ in $(seq 1 14); do
-  toucher "Envoyer un essai" && break
+  if toucher "Envoyer un essai" 530; then demande=1; break; fi
   adb shell input swipe 160 460 160 200 400; sleep 2
 done
 sleep 1; adb exec-out screencap -p > photos/android-notification.png || true
@@ -144,7 +148,11 @@ adb exec-out screencap -p > photos/android-volet.png || true
 adb shell cmd statusbar collapse
 echo "Notifications affichées :"
 adb shell dumpsys notification --noredact | tr -d '\r' | grep -E "android.title=" | sort -u | head
-adb shell dumpsys notification --noredact | grep -q "+69 Robux" || echo "::warning::La notification d'essai n'a pas été vue : regarder les photos."
+if [ "$demande" = 1 ]; then
+  verifier "la notification d'essai s'affiche" "$([ "$(adb shell dumpsys notification --noredact | grep -c "+69 Robux")" -gt 0 ] && echo oui || echo non)" oui
+else
+  echo "::warning::Le bouton « Envoyer un essai » n'a pas été trouvé : regarder les photos."
+fi
 
 ls -l photos
 if [ "$rate" != 0 ]; then
