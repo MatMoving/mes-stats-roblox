@@ -4,6 +4,7 @@ import { icon } from '../ui/icons.js';
 import { card, tile, seg, tag, btn, toast } from '../ui/parts.js';
 import { spark, C } from '../ui/chart.js';
 import { slot } from '../ui/names.js';
+import { gamesOrder } from '../ui/ordre.js';
 import { cfg, setCfg, me, removeGame } from '../core/store.js';
 import { S, redraw, openGame, openWin, go } from '../core/nav.js';
 import { DAY, HOUR, today, dayOf, int, short, robux, usd } from '../core/format.js';
@@ -93,7 +94,8 @@ export function jeux() {
       joueurs: (a, b) => (b.dau.v || 0) - (a.dau.v || 0),
       nom: (a, b) => a.x.name.localeCompare(b.x.name),
     },
-    sorted = [...list].sort(by[cfg.sort] || by.live);
+    order = gamesOrder(),
+    ranked = cfg.sort === 'moi' ? order.map((x) => list.find((y) => y.x === x)) : [...list].sort(by[cfg.sort] || by.live);
   const week = (n) =>
       total(
         list.map(({ g }) => {
@@ -185,11 +187,7 @@ export function jeux() {
         list.length > 1
           ? seg(
               cfg.sort,
-              [
-                ['live', 'En jeu'],
-                ['robux', 'Robux'],
-                ['nom', 'Nom'],
-              ],
+              [['live', 'En jeu'], ['robux', 'Robux'], ['nom', 'Nom'], cfg.games.length ? ['moi', 'Mon ordre'] : null].filter(Boolean),
               (v) => {
                 setCfg('sort', v);
                 redraw();
@@ -203,7 +201,7 @@ export function jeux() {
     h(
       'div',
       { class: 'games', key: 'g' },
-      sorted.map((x) =>
+      ranked.map((x) =>
         h(
           'button',
           { class: 'game rise', type: 'button', key: x.x.universeId, onclick: () => openGame(x.x.universeId) },

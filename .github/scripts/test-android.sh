@@ -134,7 +134,7 @@ verifier "après une mise à jour, elle repart toute seule" "$(apres "$avant" 60
 # La notification d'essai, envoyée depuis les Réglages. Une photo manquée ne fait pas échouer la fabrication.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 10
 toucher '"Réglages"' && sleep 4
-for _ in $(seq 1 8); do
+for _ in $(seq 1 14); do
   toucher "Envoyer un essai" && break
   adb shell input swipe 160 460 160 200 400; sleep 2
 done

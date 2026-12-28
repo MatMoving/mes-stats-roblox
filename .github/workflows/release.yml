@@ -182,7 +182,7 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           npm install --no-audit --no-fund
           npx tauri android init --skip-targets-install
-          npx tauri icon src-tauri/icons/icon.png
+          npx tauri icon src-tauri/icons/telephone/icones.json
           bash .github/scripts/preparer-android.sh
           # Les serveurs de bibliothèques Android refusent parfois une demande de trop (« 429 ») : on patiente, puis on recommence.
           for essai in 1 2 3 4 5; do

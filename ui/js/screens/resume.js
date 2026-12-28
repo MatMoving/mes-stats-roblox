@@ -27,13 +27,14 @@ import {
   left,
 } from '../core/format.js';
 import { pts, rows, has, last, oldDay, needDay } from '../data/roblox.js';
-import { kpiDay, val, span, curve, stretch, report, partial, lagOf, lastKnown, thin } from '../data/day.js';
+import { kpiDay, val, span, curve, stretch, report, partial, lagOf, lastKnown, thin, ahead, live as liveOf } from '../data/day.js';
 import { rank, judge, marks, markOf, factor, overDays, level, phrase } from '../data/bench.js';
 import { playersNow } from '../data/live.js';
 import { noteOf, freshDay, ready } from '../data/note.js';
 import { pathsCard } from './chemins.js';
 import { cohorts, cohortSub } from './cohortes.js';
 import { noteCard } from './potentiel.js';
+import { precisionCard } from './precision.js';
 
 export const KEYS = {
   play: { name: 'Temps de jeu moyen', icon: 'timer', fmt: mins, page: 'joueurs', color: C.blue },
@@ -128,6 +129,35 @@ export function toNext(r, fmt, points) {
   return `${r.low ? '−' : '+'}${t} pour ${r.good ? 'le top 10 %' : 'passer les 50 %'}`;
 }
 const low = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+// De combien deux chiffres s'écartent, en %.
+const apart = (a, b) => (b ? Math.abs(a / b - 1) * 100 : a ? 100 : 0);
+const apartText = (e) => (e < 0.05 ? 'aucun écart' : `écart ${nf(e < 10 ? 1 : 0).format(e)} %`);
+// Un ancien jour : le chiffre de Roblox en grand, et en petit ce que l'application avait calculé de son côté.
+export function mine(x, fmt) {
+  if (x.src !== 'roblox' || x.app == null) return null;
+  const e = apart(x.app, x.off);
+  return h(
+    'div',
+    { class: 'mine' },
+    icon('gauge', 13),
+    h('span', null, 'L’appli avait calculé ', h('b', null, fmt(x.app))),
+    h('em', { class: e < 5 ? 'g' : e < 12 ? 'w' : 'b' }, apartText(e)),
+  );
+}
+// La prévision de ce soir, avec sa fourchette. Le rond en pointillé est le même que sur la jauge et les courbes.
+export function planned(x, fmt, brief) {
+  const s = x.soon || {},
+    lo = fmt(s.lo),
+    hi = fmt(s.hi);
+  return h(
+    'div',
+    { class: 'plan', key: 'plan' },
+    h('i', { class: 'soon' }),
+    h('span', null, 'Prévu ce soir'),
+    h('b', null, `≈ ${fmt(x.est)}`),
+    !brief && s.lo != null && lo !== hi ? h('small', null, `sans doute entre ${lo} et ${hi}`) : null,
+  );
+}
 const WAIT = {
   d1: 'La couleur arrive dès 5 retours.',
   d7: 'La couleur arrive dès 5 retours.',
@@ -138,7 +168,8 @@ export function kpiCard(g, k, P, o = {}) {
     x = figure(g, k, P, o.day),
     r = placeOf(g, k, x),
     goals = x.wait ? marks(g, k, x.from, x.to) : null,
-    soon = x.live && x.v != null && x.est != null && Math.abs(x.est / (x.v || 1) - 1) > 0.02;
+    soon = ahead(x),
+    at = soon ? placeOf(g, k, { ...x, est: null }) : null; // la place du chiffre du moment, à côté de celle de la prévision
   return h(
     'button',
     {
@@ -171,19 +202,15 @@ export function kpiCard(g, k, P, o = {}) {
       { class: 'td' },
       x.v == null ? missing(g, k, x, P) : [source(x.src), x.live && x.at ? age(x.at) : null, h('span', null, when(g, k, x, P))],
     ),
+    P === 1 ? mine(x, m.fmt) : null,
     r
       ? h(
           'div',
           { class: 'vd' },
-          mark(r, soon ? `À ce rythme : ${low(r.lv.text)}` : x.live && x.early ? `Pour l’instant : ${low(r.lv.text)}` : null),
-          gauge(r, m.fmt),
-          h(
-            'p',
-            { class: 'vt' },
-            soon ? h('b', null, `À ce rythme, ${m.fmt(x.est)} en fin de journée. `) : null,
-            phrase(r),
-            h('span', null, toNext(r, m.fmt, POINTS.has(k))),
-          ),
+          mark(r, soon ? `Prévu : ${low(r.lv.text)}` : x.live && x.early ? `Pour l’instant : ${low(r.lv.text)}` : null, soon),
+          gauge(r, m.fmt, at),
+          soon ? planned(x, m.fmt) : null,
+          h('p', { class: 'vt' }, phrase(r), h('span', null, toNext(r, m.fmt, POINTS.has(k)))),
         )
       : x.wait
         ? h(
@@ -216,6 +243,7 @@ export function moreTile(g, k, P, o = {}) {
         : o.brief
           ? when(g, k, x, P)
           : [source(x.src), x.live && x.at ? age(x.at) : null, h('span', null, when(g, k, x, P))],
+    more: P === 1 ? (ahead(x) ? planned(x, m.fmt, true) : mine(x, m.fmt)) : null,
     spark: c.length > 2 ? spark(c, m.color) : null,
     go: () => openWin(k, { day: P === 1 ? o.day : null, now: !!x.live }),
     ...o,
@@ -246,6 +274,7 @@ const weekEnd = (g) => {
 export const pickDay = (d) => {
   S.day = Math.max(today() - 60, Math.min(today(), d));
   if (S.id) needDay(S.id, S.day);
+  S.keep = true; // la page reste où elle est
   redraw();
 };
 // Les sept jours de la semaine affichée. bar : la version réduite, posée en haut de l'écran quand on descend dans la page.
@@ -256,6 +285,7 @@ export function weekStrip(g, bar) {
     move = (n) => () => {
       S.weekEnd = Math.max(t - 60, Math.min(t, end + n));
       S.day = Math.max(S.weekEnd - 6, Math.min(S.weekEnd, on + n));
+      S.keep = true;
       redraw();
     };
   const cell = (d) => {
@@ -392,7 +422,7 @@ export function weekCard(g, P) {
                 color: m.color,
                 area: true,
                 dots: n === 7 ? tone : null,
-                p: now.map((x) => [x.d * DAY, x.v, x.src]),
+                p: now.map((x) => [x.d * DAY, x.v, x.src, x.plus]),
               },
               {
                 id: 'old',
@@ -412,7 +442,6 @@ export function weekCard(g, P) {
 }
 
 // ---------- Bilan de la journée ----------
-const same = (a, b) => (b ? Math.abs(a / b - 1) * 100 : a ? 100 : 0);
 export function bilanCard(g, d) {
   const t = today(),
     r = report(g, d);
@@ -461,20 +490,34 @@ export function bilanCard(g, d) {
           h(
             'table',
             null,
-            h('thead', null, h('tr', null, h('th', null, 'Chiffre'), h('th', null, 'Appli'), h('th', null, 'Roblox'), h('th', null, 'Écart'))),
+            h(
+              'thead',
+              null,
+              h(
+                'tr',
+                null,
+                h('th', null, 'Chiffre'),
+                (d >= t ? ['Compté', 'Prévu ce soir'] : ['Appli', 'Roblox', 'Écart']).map((z) => h('th', null, z)),
+              ),
+            ),
             h(
               'tbody',
               null,
               lines.map((x) => {
                 const m = infoOf(x.k),
-                  e = x.app != null && x.off != null ? same(x.app, x.off) : null;
+                  e = x.app != null && x.off != null ? apart(x.app, x.off) : null,
+                  y = d >= t ? liveOf(g, x.k) : null;
                 return h(
                   'tr',
                   { key: x.k },
                   h('td', null, m.name, lagOf(x.k) ? [' ', h('small', null, `nouveaux du ${dayName(x.d)}`)] : null),
                   h('td', { class: x.app == null ? 'mu' : '' }, x.app == null ? '—' : x.off != null ? m.fmt(x.app) : h('b', null, m.fmt(x.app))),
-                  h('td', { class: x.off == null ? 'mu' : '' }, x.off == null ? '…' : h('b', null, m.fmt(x.off))),
-                  h('td', { class: 'mu' }, e == null ? '' : e < 0.05 ? 'aucun' : `${nf(1).format(e)} %`),
+                  y
+                    ? h('td', { class: ahead(y) ? 'soon' : 'mu' }, ahead(y) ? `≈ ${m.fmt(y.est)}` : '—')
+                    : [
+                        h('td', { class: x.off == null ? 'mu' : '' }, x.off == null ? '…' : h('b', null, m.fmt(x.off))),
+                        h('td', { class: 'mu' }, e == null ? '' : e < 0.05 ? 'aucun' : `${nf(1).format(e)} %`),
+                      ],
                 );
               }),
             ),
@@ -767,5 +810,6 @@ export function resume(g, game) {
           : waitOr(g, 'prod7', products(g, 'prod7'), 'Aucune vente sur 7 jours'),
       ),
     ),
+    precisionCard(g),
   ];
 }

@@ -2,7 +2,7 @@
 import { h, paint } from './core/dom.js';
 import { APP, REPO, hasCore, appInfo, wait, net, smoke, setDemo, isDemo, loadFile, saveFile, deleteFile } from './core/bridge.js';
 import { db, cfg, me, gameOf, loadDb, useProfile, hasCrypto, applyLook, saveDb } from './core/store.js';
-import { S, onPaint, redraw, start, openGame, go } from './core/nav.js';
+import { S, onPaint, redraw, start, openGame, openPage, go, back } from './core/nav.js';
 import { DAY, MIN, HOUR, today, dayName } from './core/format.js';
 import {
   G,
@@ -33,9 +33,11 @@ import { loadCards, loadSignals } from './data/bench.js';
 import { loadEvents, loadFunnels } from './data/events.js';
 import { loadAds, loadPics, adNeeds, split } from './data/pubs.js';
 import { icon } from './ui/icons.js';
+import { logo } from './ui/logo.js';
 import { btn, toast } from './ui/parts.js';
 import { prune, alive } from './ui/request.js';
-import { side, top, dock } from './screens/shell.js';
+import { arrange, sorted } from './ui/ordre.js';
+import { side, top, dock, shown } from './screens/shell.js';
 import { jeux } from './screens/jeux.js';
 import { resume, dayShown, pickDay, weekStrip } from './screens/resume.js';
 import { direct } from './screens/direct.js';
@@ -44,7 +46,7 @@ import { CARDS, pubs, pubsExtras } from './screens/pubs.js';
 import { relier, testLink } from './screens/relier.js';
 import { key } from './screens/cle.js';
 import { welcome, add, transfer, importer, greet } from './screens/compte.js';
-import { reglages } from './screens/reglages.js';
+import { reglages, openOrganizer } from './screens/reglages.js';
 import { lookForUpdate, updateBtn, updateText, welcomeBack } from './screens/maj.js';
 import { fenetre, feed } from './screens/fenetre.js';
 import { feedAlert, openAsked } from './screens/achats.js';
@@ -59,7 +61,7 @@ const splash = () =>
   h(
     'div',
     { class: 'splash' },
-    h('div', { class: 'logo' }, h('i'), h('i'), h('i')),
+    logo(),
     h('h1', null, 'Mes Stats'),
     h('div', { class: 'meter' }, h('i', { style: `width:${S.splash[0]}%` })),
     h('p', { class: 'now' }, S.splash[1]),
@@ -179,7 +181,14 @@ function render(soft) {
             : (VIEWS[v] || jeux)();
     if (v === 'jeu') {
       prune(S.page, body);
-      body = alive(body);
+      body = [
+        ...arrange(S.page, alive(body)),
+        h(
+          'div',
+          { class: 'btns org', key: 'org' },
+          btn('Organiser cet écran', () => (go('reglages'), openOrganizer(S.page)), { kind: 'ghost small', icon: 'layout', size: 15 }),
+        ),
+      ];
     }
   } catch (e) {
     console.error(e);
@@ -191,7 +200,9 @@ function render(soft) {
     );
     window.__lastError = String((e && e.stack) || e);
   }
+  const settle = soft ? keepPlace() : null;
   paint($('view'), [bare ? null : notices(), body], soft);
+  if (settle) settle();
   paint($('days'), v === 'jeu' && S.page === 'resume' && cfg.period === 1 ? h('div', { class: 'daybar' }, weekStrip(G(S.id), true)) : null, true);
   followDays();
   let win = null;
@@ -214,6 +225,21 @@ function followDays() {
   $('days').style.top = head + 'px';
   document.body.classList.toggle('deep', !!week && week.getBoundingClientRect().bottom < head + 6);
 }
+// Changer de jour en étant descendu dans la page : la première carte entière à l'écran ne bouge pas, même quand celles du dessus
+// changent de taille (le cadre « Prévu ce soir » n'existe que pour la journée en cours).
+function keepPlace() {
+  const asked = S.keep;
+  S.keep = false;
+  if (!asked || !document.body.classList.contains('deep')) return null;
+  const at = (n) => n.getBoundingClientRect().top,
+    line = $('days').getBoundingClientRect().bottom,
+    n = [...document.querySelectorAll('#view .card, #view .tile')].find((x) => at(x) >= line - 4 && at(x) < innerHeight * 0.8);
+  if (!n) return null;
+  const y = at(n);
+  return () => {
+    if (n.isConnected) scrollBy({ top: at(n) - y, behavior: 'instant' });
+  };
+}
 let follow = 0;
 const onMove = () => {
   if (!follow)
@@ -224,7 +250,8 @@ const onMove = () => {
 };
 addEventListener('scroll', onMove, { passive: true });
 addEventListener('resize', onMove);
-// Toutes les cartes des écrans d'un jeu, pour pouvoir les cacher depuis les réglages.
+// Toutes les cartes des écrans d'un jeu, dans l'ordre affiché, pour pouvoir les ranger et les cacher depuis les réglages.
+// `natural` : leur ordre d'origine.
 export function blocks() {
   const p = me(),
     id = S.id || (p && p.games[0] && p.games[0].universeId);
@@ -232,7 +259,9 @@ export function blocks() {
   return Object.keys(GAME).flatMap((page) => {
     try {
       const list = prune(page, GAME[page](G(id), gameOf(id) || { name: '' }));
-      return page === 'pubs' ? CARDS.map(([key, name]) => list.find((x) => x.key === key) || { page, key, name }) : list;
+      const all = page === 'pubs' ? CARDS.map(([key, name]) => list.find((x) => x.key === key) || { page, key, name }) : list,
+        natural = all.map((x) => x.key);
+      return sorted(all, cfg.cards[page]).map((x) => ({ ...x, natural }));
     } catch {
       return [];
     }
@@ -262,6 +291,13 @@ async function suspect(e) {
   APP.online = false;
   redraw();
   reconnect();
+}
+// Tout redemander, comme au premier lancement.
+export function again() {
+  for (const k in clock) if (k !== 'up') delete clock[k];
+  clearQueue();
+  tick();
+  redraw();
 }
 export function refresh() {
   if (S.view !== 'jeu') return;
@@ -308,7 +344,7 @@ function tick() {
     }
     for (const k of ['ventes', 'retention', 'joueurs', 'arrivees', 'pubs']) need(id, NEEDS[k], 6);
     if (page === 'resume' && cfg.period === 1) needDay(id, dayShown(g));
-    every('live' + id, page === 'direct' ? 10e3 : 20e3, () => pollLive(id));
+    every('live' + id, page === 'direct' ? cfg.pace * 1e3 : Math.max(20, cfg.pace) * 1e3, () => pollLive(id));
     every('days' + id, page === 'resume' || page === 'direct' ? 15e3 : MIN, () => pollDays(id));
     every('sales' + id, page === 'ventes' ? 15e3 : MIN, () => pollSales(id));
     every('cards' + id, 60e3, () => loadCards(id));
@@ -560,6 +596,27 @@ async function boot() {
   lookForUpdate();
   setInterval(lookForUpdate, 6 * HOUR);
 }
+// Les raccourcis de l'ordinateur (liste dans les Réglages).
+addEventListener('keydown', (e) => {
+  if (BARE.has(S.view) || e.altKey || e.shiftKey) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (e.key === 'F5' || (ctrl && e.key.toLowerCase() === 'r')) {
+    e.preventDefault(); // sinon la page entière se recharge
+    if (S.view === 'jeu') refresh();
+    else again();
+  } else if (ctrl && e.key === ',') {
+    e.preventDefault();
+    if (S.view !== 'reglages') go('reglages');
+  } else if (ctrl && /^[1-9]$/.test(e.key) && (S.view === 'jeu' || S.view === 'relier')) {
+    const p = shown()[e.key - 1];
+    if (p) {
+      e.preventDefault();
+      openPage(p.id);
+    }
+  } else if (e.key === 'Escape' && !e.defaultPrevented && !S.win && !S.wizard && ['reglages', 'relier', 'key', 'add', 'transfer'].includes(S.view)) {
+    if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).nodeName || '')) back();
+  }
+});
 // Sur ordinateur, les flèches ← et → changent de jour dans le Résumé.
 addEventListener('keydown', (e) => {
   if (S.view !== 'jeu' || S.page !== 'resume' || cfg.period !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;

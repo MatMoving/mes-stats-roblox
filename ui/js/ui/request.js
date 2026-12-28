@@ -2,6 +2,7 @@
 // La « demande rapide » reconnaît des mots ; ce n'est pas une IA.
 import { cfg, setCfg, saveDb, applyLook } from '../core/store.js';
 import { PAGES } from '../screens/shell.js';
+import { menuOrder, moveKey, setMenu } from './ordre.js';
 
 const plain = (t) =>
   String(t)
@@ -64,7 +65,29 @@ const SAME = {
   funnel: ['funnel', 'funnels', 'entonnoir', 'entonnoirs', 'etape', 'etapes'],
   algo: ['algo', 'algorithme', 'accueil', 'recommandation', 'recommandations'],
   semaine: ['semaine', 'courbe'],
+  direct: ['direct', 'maintenant'],
+  resume: ['resume', 'accueil'],
 };
+const TINTS = {
+  orange: 'orange',
+  jaune: 'jaune',
+  vert: 'vert',
+  verte: 'vert',
+  turquoise: 'turquoise',
+  bleu: 'bleu',
+  bleue: 'bleu',
+  violet: 'violet',
+  violette: 'violet',
+  rose: 'rose',
+  rouge: 'rouge',
+};
+const RANKS = [
+  [/ (premier|premiere|debut|haut) /, 0],
+  [/ (deuxieme|second|seconde) /, 1],
+  [/ (troisieme) /, 2],
+  [/ (quatrieme) /, 3],
+  [/ (dernier|derniere|fin|bas) /, 99],
+];
 const near = (w) => Object.values(SAME).find((l) => l.includes(w)) || [w];
 const SMALL = new Set([
   'les',
@@ -101,7 +124,9 @@ export function request(text, blocks) {
   if (!q.trim()) return { ok: false, text: 'Écris une demande.' };
   if (has(/ (reinitialise|remets tout|tout afficher|affiche tout|montre tout|par defaut) /)) {
     cfg.hidden = {};
-    done.push('tout est de nouveau affiché');
+    cfg.menu = [];
+    cfg.cards = {};
+    done.push('tout est comme au départ');
   }
   if (has(/ (marron|brun) /)) {
     setCfg('theme', 'marron');
@@ -109,6 +134,31 @@ export function request(text, blocks) {
   } else if (has(/ (noir|sombre) /)) {
     setCfg('theme', 'noir');
     done.push('fond noir');
+  } else if (has(/ assorti /)) {
+    setCfg('theme', 'assorti');
+    done.push('fond assorti');
+  }
+  const color = q
+    .trim()
+    .split(' ')
+    .find((w) => TINTS[w]);
+  if (color) {
+    setCfg('accent', TINTS[color]);
+    done.push(`couleur : ${TINTS[color]}`);
+  }
+  // « mets la rétention en premier » : on déplace l'écran dans le menu
+  const rank = RANKS.find(([re]) => has(re));
+  if (rank && !done.length) {
+    const words = q.trim().split(' ').flatMap(near),
+      page = PAGES.find((p) => near(plain(p.name).split(' ')[0]).some((w) => words.includes(w)));
+    if (page) {
+      const keys = menuOrder();
+      setMenu(moveKey(keys, keys.indexOf(page.id), rank[1]));
+      delete cfg.hidden[page.id];
+      done.push(
+        `${page.name} : ${rank[1] === 99 ? 'en dernier' : ['en premier', 'en deuxième', 'en troisième', 'en quatrième'][rank[1]]} dans le menu`,
+      );
+    }
   }
   if (has(/ animations? /)) {
     const on = !has(/ (coupe|couper|enleve|enlever|arrete|arreter|sans|cache|retire|desactive) /);
@@ -143,7 +193,10 @@ export function request(text, blocks) {
     if (list.length) done.push(`${hide ? 'caché' : 'affiché'} : ${[...new Set(list.map((x) => x.name))].join(', ')}`);
   }
   if (!done.length)
-    return { ok: false, text: 'Je n’ai pas compris. Essaie par exemple « cache les pays », « affiche les serveurs », « fond noir » ou « 7 jours ».' };
+    return {
+      ok: false,
+      text: 'Je n’ai pas compris. Essaie par exemple « cache les pays », « mets la rétention en premier », « couleur bleue » ou « fond noir ».',
+    };
   saveDb();
   applyLook();
   const t = done.join(' · ');

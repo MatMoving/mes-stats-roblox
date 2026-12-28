@@ -66,7 +66,7 @@ export const HELP = {
   d1: [
     'Rétention J1',
     'Sur 100 nouveaux joueurs, combien reviennent le lendemain.',
-    'Nouveaux de la veille déjà revenus aujourd’hui ÷ nouveaux de la veille. Le chiffre grimpe toute la journée : « à ce rythme » estime où il finira, d’après l’heure habituelle des retours. Le lendemain, celui de Roblox prend la place.',
+    'Nouveaux de la veille déjà revenus aujourd’hui ÷ nouveaux de la veille. Le chiffre grimpe toute la journée : « prévu ce soir » estime où il finira, d’après l’heure habituelle des retours et le niveau habituel du jeu. Le lendemain, celui de Roblox prend la place.',
   ],
   d7: [
     'Rétention J7',
@@ -185,6 +185,11 @@ export const HELP = {
     'Les couleurs et le repère des 50 %',
     'Roblox compare ton jeu aux jeux du même genre. 50 % est le milieu : la moitié des jeux fait mieux, l’autre moitié moins bien. Rouge : tu en es loin. Orange : en dessous. Jaune : presque. Vert clair : au-dessus. Vert foncé : dans les 10 % meilleurs.',
     'Les deux repères (50 % et top 10 %) viennent de Roblox, jour par jour. Ta place est calculée entre les deux et marquée « environ », sauf quand Roblox donne la place exacte et qu’elle va avec ses propres repères.',
+  ],
+  precision: [
+    'L’appli apprend de ses écarts',
+    'Le script compte presque comme Roblox, mais pas tout à fait. L’appli mesure cet écart chaque jour et s’en sert pour se corriger.',
+    'Quand Roblox publie une journée, l’appli la compare à son propre calcul. Un écart qui se répète est corrigé les jours suivants, sur les journées pas encore publiées et sur la prévision de ce soir. « Ce soir » dit de combien cette prévision peut encore se tromper. Une prévision s’appuie aussi sur les heures habituelles du jeu, en semaine et le week-end : plus il y a de journées finies, plus elle est juste.',
   ],
   bilan: [
     'Le bilan de la journée',

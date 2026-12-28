@@ -229,6 +229,18 @@ function write(id) {
 export function keep(id) {
   if (!timers[id]) timers[id] = setTimeout(() => write(id), 1500);
 }
+// Oublie les réponses de Roblox pour les redemander. Les journées comptées par le script, elles, ne se redemandent pas : on les garde.
+export function wipe(id) {
+  const g = G(id);
+  g.q = {};
+  g.cards = {};
+  g.bm = {};
+  g.hd = {};
+  for (const k of ['cardsAt', 'fn', 'ev', 'evAt', 'ads', 'niche', 'auth', 'sigTry']) delete g[k];
+  g.auth = 0;
+  keep(id);
+  changed(id);
+}
 // Avant de fermer l'application : écrit tout de suite ce qui attendait.
 export const keepNow = () => Promise.all(Object.keys(timers).map(write));
 export const rows = (g, k) => (g.q[k] && g.q[k].r) || [];

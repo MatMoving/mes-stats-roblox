@@ -1,6 +1,7 @@
 // Compte : bienvenue, ajout de jeux, transfert vers un autre appareil. La clé API a son propre écran (cle.js).
 import { h } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
+import { logo } from '../ui/logo.js';
 import { card, btn, copyBtn, sureBtn, tag, toast, toggle, empty } from '../ui/parts.js';
 import { S, redraw, go, back, start } from '../core/nav.js';
 import { APP } from '../core/bridge.js';
@@ -39,7 +40,7 @@ export function welcome() {
     h(
       'div',
       { class: 'welcome' },
-      h('div', { class: 'logo rise' }, h('i'), h('i'), h('i')),
+      logo('rise'),
       h('h1', { class: 'rise' }, first ? 'Bienvenue dans Mes Stats' : 'Nouveau compte'),
       h('p', { class: 'lead rise' }, 'Les statistiques de tes jeux Roblox, en direct et jour par jour, sur ton PC et ton téléphone.'),
       h('div', { class: 'rise' }, trail(0)),

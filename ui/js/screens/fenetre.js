@@ -9,11 +9,11 @@ import { S, redraw, onWin, closeWin, openPage } from '../core/nav.js';
 import { me } from '../core/store.js';
 import { MIN, HOUR, DAY, today, dayOf, dayName, clock, int, short, secs, mins, pct, usd } from '../core/format.js';
 import { G, pts, has, need } from '../data/roblox.js';
-import { through, curve, thin } from '../data/day.js';
+import { through, curve, thin, ahead } from '../data/day.js';
 import { rank, marks, loadSignals, phrase } from '../data/bench.js';
 import { playersNow, flow, isLive, sinceGap } from '../data/live.js';
 import { endOf } from '../data/paths.js';
-import { infoOf, figure, guidesOf, dayShown, when, toNext, KEYS } from './resume.js';
+import { infoOf, figure, guidesOf, dayShown, when, toNext, KEYS, mine, planned } from './resume.js';
 import { compare } from './chemins.js';
 import {
   SPAN,
@@ -365,7 +365,9 @@ function headline(g, w, p) {
     live: x.live,
     r,
     goals,
-    est: x.live && x.est != null && Math.abs(x.est / (x.v || 1) - 1) > 0.02 ? x.est : null,
+    soon: ahead(x),
+    at: r && ahead(x) ? rank(g, k, { ...x, est: null }, false) : null,
+    more: ahead(x) ? planned(x, p.fmt) : mine(x, p.fmt),
     tag: [
       delta(x.v, x.prev, x.live && x.prev != null ? 'vs hier même heure' : null, { bad: k === 'bounce' }),
       thin(g, k, x) ? tag('peu de données', 'dash') : null,
@@ -429,13 +431,14 @@ export function fenetre() {
             null,
             h('div', { class: 'tv' }, h('b', { class: top.v == null ? 'none' : '' }, num(top.v, top.fmt || p.fmt, top.live)), top.tag || null),
             top.note ? h('div', { class: 'td' }, top.note) : null,
+            top.more || null,
           ),
           top.r
             ? h(
                 'div',
                 { class: 'wrank' },
-                mark(top.r, top.est != null ? `À ce rythme : ${top.r.lv.text.charAt(0).toLowerCase()}${top.r.lv.text.slice(1)}` : null),
-                gauge(top.r, p.fmt),
+                mark(top.r, top.soon ? `Prévu : ${top.r.lv.text.charAt(0).toLowerCase()}${top.r.lv.text.slice(1)}` : null, top.soon),
+                gauge(top.r, p.fmt, top.at),
                 h('p', { class: 'note' }, `${phrase(top.r)} ${toNext(top.r, p.fmt, p.points || ['d1', 'd7', 'cvr', 'ptr'].includes(p.base))}.`),
               )
             : null,

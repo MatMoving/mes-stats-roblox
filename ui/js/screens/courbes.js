@@ -5,7 +5,7 @@ import { chart, C } from '../ui/chart.js';
 import { dress, country, slot } from '../ui/names.js';
 import { MIN, HOUR, DAY, today, dayOf, dayName, weekDay, clock, full, int, short, secs, mins, pct, nf } from '../core/format.js';
 import { rows, pts, has, last, extra } from '../data/roblox.js';
-import { stretch, through, lagOf } from '../data/day.js';
+import { stretch, through, tonight, lagOf } from '../data/day.js';
 import { factor } from '../data/bench.js';
 import { playersNow, playersLine, medianLine } from '../data/live.js';
 import { filled } from '../data/paths.js';
@@ -244,9 +244,11 @@ export function single(o) {
     tipX: o.tipX,
     foot: o.foot,
     gap: o.gap,
+    flags: o.flags,
     vs: old ? ['now', 'old', o.vs] : null,
     series: [
       { id: 'now', name: o.name, color: o.color, p: o.p, area: true },
+      ...(o.soon ? [{ id: 'soon', name: 'Prévision', color: o.color, soon: true, p: o.soon }] : []),
       ...(old ? [{ id: 'old', name: o.before, color: C.ghost, ghost: true, p: old }] : []),
       ...(o.guides || []),
     ],
@@ -393,6 +395,7 @@ export function dailyBody(g, p, span, cut) {
   }
   if (span === 'jour') {
     const now = through(g, k, t) || [],
+      soon = tonight(g, k),
       old = (through(g, k, t - 1) || []).map((x) => [x[0] + DAY, x[1]]);
     if (now.length < 2) return { empty: true };
     return {
@@ -406,12 +409,11 @@ export function dailyBody(g, p, span, cut) {
         vs: 'par rapport à hier, même heure',
         p: now,
         old,
+        soon,
+        flags: soon ? [{ x: soon[0][0], text: 'maintenant' }] : null,
         live: true,
       }),
-      note:
-        old.length > 1
-          ? 'Le chiffre se construit au fil de la journée, à partir de minuit UTC. En pointillés : hier.'
-          : 'Le chiffre se construit au fil de la journée, à partir de minuit UTC.',
+      note: `Le chiffre se construit au fil de la journée, à partir de minuit UTC.${soon ? ' Après « maintenant », les points ronds sont une prévision, pas un chiffre mesuré.' : ''}`,
     };
   }
   if (cut) {
@@ -431,7 +433,7 @@ export function dailyBody(g, p, span, cut) {
       before: `Les ${sp.n} jours d’avant`,
       vs: 'par rapport à la période d’avant',
       gap: k === 'adCtr' || k === 'adCpn' ? 1.5 * DAY : 0, // pas de pub ce jour-là : pas de ligne
-      p: now.map((x) => [x.d * DAY, x.v, x.src]),
+      p: now.map((x) => [x.d * DAY, x.v, x.src, x.plus]),
       old: old.map((x) => [(x.d + sp.n) * DAY, x.v]),
       guides: guidesOf(
         g.bm[k],

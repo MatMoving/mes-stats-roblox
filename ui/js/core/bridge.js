@@ -72,6 +72,17 @@ export const alerts = {
   // Le jeu de la notification qu'on vient de toucher, une seule fois.
   asked: async () => (demo ? '' : droid() ? droid().asked() : (await invoke('alert_asked').catch(() => '')) || ''),
 };
+// Android : les bandes autour de la page (heure, barre du bas) prennent la couleur du fond.
+let painted = '';
+export function tint() {
+  const phone = window.MesStatsAndroid;
+  if (!phone || !phone.color) return;
+  const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  c.fillStyle = getComputedStyle(document.documentElement).backgroundColor;
+  c.fillRect(0, 0, 1, 1);
+  const hex = '#' + [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join('');
+  if (hex !== painted) phone.color((painted = hex));
+}
 export const smoke = (report) => invoke('smoke', { report: report == null ? null : JSON.stringify(report) });
 
 // Une panne de réseau, dite simplement. La cause technique reste dans `cause`.

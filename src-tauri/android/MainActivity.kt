@@ -90,6 +90,13 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Le fond choisi dans les réglages, pour les bandes autour de la page. */
+    @JavascriptInterface
+    fun color(hex: String) {
+      val shade = runCatching { Color.parseColor(hex) }.getOrNull() ?: return
+      runOnUiThread { findViewById<View>(android.R.id.content).setBackgroundColor(shade) }
+    }
+
     @JavascriptInterface
     fun test() = Notices.sale(this@MainActivity, JSONObject(Sales.sample()))
 

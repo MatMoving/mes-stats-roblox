@@ -118,7 +118,8 @@ export const source = (src) =>
 // « il y a 12 s », qui avance tout seul.
 export const age = (ms, before = '') => (ms ? ticking(() => before + since(ms)) : null);
 // L'étiquette d'un repère : son texte et sa couleur viennent du même calcul que la barre.
-export const mark = (r, text) => h('span', { class: `tag lvt lv${r.lv.id}` }, icon(r.lv.icon, 13), text || r.lv.text);
+export const mark = (r, text, soon) =>
+  h('span', { class: `tag lvt lv${r.lv.id}${soon ? ' fore' : ''}` }, icon(soon ? 'soon' : r.lv.icon, 13), text || r.lv.text);
 export const tag = (text, kind = '', ic) => h('span', { class: 'tag ' + kind }, ic ? icon(ic, 13) : null, text);
 // Un texte avec des mots importants : « **23 %** partent avant 1 minute ».
 export const rich = (t) =>
@@ -317,16 +318,34 @@ export function hbars(list, fmt, o = {}) {
 }
 
 // La jauge des repères. La barre se remplit du rouge au vert foncé et s'arrête à la place du jeu.
-export function gauge(r, fmt) {
-  return part('gauge', 'div', 'gauge', { r, fmt }, (n, first) => {
-    const track = h('div', { class: 'gt' }, h('i', { class: 's1' }), h('i', { class: 's2' }), h('i', { class: 's3' }), h('span', { class: 'mk' })),
+// now : la place du chiffre du moment, quand `r` est une prévision. La barre est alors pleine jusque-là, puis en pointillé jusqu'à la prévision.
+export function gauge(r, fmt, now) {
+  return part('gauge', 'div', 'gauge', { r, fmt, now }, (n, first) => {
+    const mk = h('span', { class: 'mk' }),
+      soon = h('span', { class: 'fc' }),
+      track = h(
+        'div',
+        { class: 'gt' },
+        h('i', { class: 's1' }),
+        h('i', { class: 's2' }),
+        h('i', { class: 's3' }),
+        h('i', { class: 'dots' }),
+        mk,
+        soon,
+      ),
       foot = h('div', { class: 'gf' });
     n.append(track, foot);
     const set = (o) => {
+      const to = spot(o.r.p),
+        at = o.now ? spot(o.now.p) : to;
       n.className = o.r.lv.id ? `gauge lv${o.r.lv.id}` : 'gauge off'; // sans place : on ne montre que les deux repères
       n.dataset.p = o.r.p;
-      track.lastChild.style.left = spot(o.r.p) + '%';
-      track.style.setProperty('--p', spot(o.r.p) + '%');
+      n.classList.toggle('ahead', !!o.now);
+      mk.style.left = at + '%';
+      mk.style.setProperty('--at', o.now ? `var(--l${o.now.lv.id})` : 'var(--lv)');
+      soon.style.left = to + '%';
+      track.style.setProperty('--p', Math.min(at, to) + '%');
+      track.style.setProperty('--q', Math.max(at, to) + '%');
       foot.replaceChildren(
         h('span', { style: 'left:56.7%' }, h('b', null, '50 %'), o.fmt(o.r.mid)),
         h('span', { style: 'left:87.2%' }, h('b', null, 'top 10 %'), o.fmt(o.r.top)),
@@ -334,8 +353,7 @@ export function gauge(r, fmt) {
     };
     if (still()) set(first);
     else {
-      track.lastChild.style.left = '0%';
-      set({ ...first, r: { ...first.r, p: 0 } });
+      set({ ...first, r: { ...first.r, p: 0 }, now: first.now ? { ...first.now, p: 0 } : null });
       setTimeout(() => set(n._props), 260);
     }
     return { update: set };

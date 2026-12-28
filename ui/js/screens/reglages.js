@@ -1,18 +1,21 @@
 // Réglages : compte, apparence, écrans affichés, mise à jour, diagnostic.
 import { h } from '../core/dom.js';
-import { card, row, seg, toggle, btn, copyBtn, sureBtn } from '../ui/parts.js';
+import { icon } from '../ui/icons.js';
+import { card, row, seg, toggle, btn, copyBtn, sureBtn, toast, wide } from '../ui/parts.js';
+import { grip, moveKey, setMenu, setCards, setGames, gamesOrder } from '../ui/ordre.js';
 import { S, redraw, go, back } from '../core/nav.js';
 import { APP, REPO, openLink, isDemo } from '../core/bridge.js';
-import { db, cfg, setCfg, me, saveDb, removeProfile, useProfile } from '../core/store.js';
+import { db, cfg, setCfg, me, saveDb, removeProfile, useProfile, ACCENTS, hueOf } from '../core/store.js';
 import { ago } from '../core/format.js';
-import { G, CAT, queue, has, last } from '../data/roblox.js';
-import { PAGES } from './shell.js';
+import { G, CAT, queue, has, last, wipe } from '../data/roblox.js';
+import { pagesInOrder } from './shell.js';
 import { whoCard, keyLife } from './compte.js';
+import { gameIcon } from './jeux.js';
 import { alertCard } from './achats.js';
 import { checkUpdate, updateBtn, updateText, updateNote, updating } from './maj.js';
 import { RIGHTS, missing } from '../data/droits.js';
 import { request, pageShown, blockShown } from '../ui/request.js';
-import { enter, stopDemo, blocks } from '../main.js';
+import { enter, stopDemo, blocks, again as readAgain } from '../main.js';
 
 // Un résumé technique à envoyer en cas de problème. La clé n'y figure jamais.
 function diagnostic() {
@@ -45,36 +48,216 @@ function diagnostic() {
   }
   return out.join('\n');
 }
-// Écrans et cartes affichés, avec la demande rapide.
-function shownCard() {
-  const f = S.form,
-    all = f.blocks || (f.blocks = blocks()),
+// ---------- Ranger l'application ----------
+// Ouvre les réglages sur un écran précis (bouton « Organiser cet écran »).
+export function openOrganizer(page) {
+  S.form.open = page;
+  redraw();
+  setTimeout(() => {
+    const n = document.querySelector('.organ');
+    if (n) n.scrollIntoView({ behavior: cfg.motion === false ? 'auto' : 'smooth', block: 'start' });
+  }, 260);
+}
+// Les écrans du menu puis, dans chacun, ses cartes : une poignée pour les déplacer, un interrupteur pour les cacher.
+function organizer() {
+  const f = S.form;
+  if (!f.blocks) f.blocks = blocks();
+  const all = f.blocks,
+    pages = pagesInOrder(),
     off = Object.keys(cfg.hidden).length,
+    moved = cfg.menu.length > 0 || Object.keys(cfg.cards).length > 0,
+    seen = pages.filter((p) => pageShown(p.id)).length,
+    games = gamesOrder();
+  const again = () => {
+      delete f.blocks; // l'ordre a changé : on relit les écrans
+      redraw();
+    },
     flip = (id, on) => {
       if (on) delete cfg.hidden[id];
       else cfg.hidden[id] = 1;
       saveDb();
       redraw();
+    },
+    run = () => {
+      const r = request(f.ask || '', all);
+      f.said = r;
+      if (r.ok) f.ask = '';
+      again();
     };
-  const run = () => {
-    const r = request(f.ask || '', all);
-    f.said = r;
-    if (r.ok) f.ask = '';
-    redraw();
+  const cards = (p) => {
+    const list = all.filter((b) => b.page === p.id),
+      keys = list.map((b) => b.key);
+    if (!list.length) return h('p', { class: 'note' }, 'Les cartes de cet écran apparaîtront ici dès que ses chiffres seront arrivés.');
+    return [
+      h(
+        'div',
+        { class: 'sorts in' },
+        list.map((b) =>
+          h(
+            'div',
+            { class: 'orow', key: b.key, 'data-sort': p.id },
+            grip(b.name, (from, to) => {
+              setCards(p.id, moveKey(keys, from, to), b.natural);
+              again();
+            }),
+            h('span', { class: blockShown(p.id, b.key) ? '' : 'mu' }, b.name),
+            toggle(blockShown(p.id, b.key), (v) => flip(`${p.id}/${b.key}`, v), b.name),
+          ),
+        ),
+      ),
+      cfg.cards[p.id]
+        ? h(
+            'div',
+            { class: 'btns' },
+            btn(
+              'Ordre d’origine',
+              () => {
+                delete cfg.cards[p.id];
+                saveDb();
+                again();
+              },
+              { kind: 'ghost small', icon: 'reset', size: 14 },
+            ),
+          )
+        : null,
+    ];
   };
   return card(
     {
       key: 'pages',
-      icon: 'eye',
-      title: 'Ce qui est affiché',
-      sub: off ? `${off} élément${off > 1 ? 's' : ''} caché${off > 1 ? 's' : ''}` : 'Tout est affiché',
+      cls: 'organ',
+      icon: 'layout',
+      title: 'Organise ton appli',
+      sub: 'Glisse la poignée pour déplacer un écran ou une carte, coupe ce que tu ne veux pas voir',
     },
+    h(
+      'div',
+      { class: 'sorts' },
+      pages.map((p, i) => {
+        const open = f.open === p.id,
+          list = all.filter((b) => b.page === p.id),
+          n = list.filter((b) => !blockShown(p.id, b.key)).length,
+          on = pageShown(p.id);
+        return h(
+          'div',
+          { key: p.id, 'data-sort': 'menu', class: open ? 'open' : '' },
+          h(
+            'div',
+            { class: 'orow' },
+            grip(p.name, (from, to) => {
+              setMenu(
+                moveKey(
+                  pages.map((x) => x.id),
+                  from,
+                  to,
+                ),
+              );
+              again();
+            }),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'sname',
+                'aria-expanded': String(open),
+                onclick: () => {
+                  f.open = open ? '' : p.id;
+                  redraw();
+                },
+              },
+              icon(p.icon, 17),
+              h(
+                'span',
+                { class: on ? '' : 'mu' },
+                p.name,
+                h(
+                  'small',
+                  null,
+                  [
+                    i === 0 && on ? 's’ouvre en premier' : '',
+                    `${list.length} carte${list.length > 1 ? 's' : ''}`,
+                    n ? `${n} cachée${n > 1 ? 's' : ''}` : '',
+                    cfg.cards[p.id] ? 'ordre changé' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                ),
+              ),
+              icon('down', 16),
+            ),
+            toggle(on, (v) => (v || seen > 1 ? flip(p.id, v) : toast('Garde au moins un écran.', 'bad')), p.name),
+          ),
+          open ? cards(p) : null,
+        );
+      }),
+    ),
+    h(
+      'p',
+      { class: 'note', style: 'margin-top:12px' },
+      wide()
+        ? 'Le premier écran de la liste s’ouvre quand tu choisis un jeu.'
+        : 'Le premier écran de la liste s’ouvre quand tu choisis un jeu. Les quatre premiers sont dans la barre du bas, les autres sous « Plus ».',
+    ),
+    games.length > 1
+      ? [
+          h('h4', { style: 'margin:20px 0 4px' }, 'L’ordre de tes jeux'),
+          h(
+            'div',
+            { class: 'sorts' },
+            games.map((g) =>
+              h(
+                'div',
+                { class: 'orow', key: g.universeId, 'data-sort': 'jeux' },
+                grip(g.name, (from, to) => {
+                  setGames(
+                    moveKey(
+                      games.map((x) => x.universeId),
+                      from,
+                      to,
+                    ),
+                  );
+                  redraw();
+                }),
+                gameIcon(g, 30),
+                h('span', null, g.name),
+              ),
+            ),
+          ),
+        ]
+      : null,
+    moved || off
+      ? h(
+          'div',
+          { class: 'btns', style: 'margin-top:12px' },
+          btn(
+            'Tout remettre comme au départ',
+            () => {
+              const was = JSON.stringify([cfg.menu, cfg.cards, cfg.hidden]);
+              cfg.menu = [];
+              cfg.cards = {};
+              cfg.hidden = {};
+              saveDb();
+              again();
+              toast('Tout est comme au départ.', '', {
+                label: 'Annuler',
+                run: () => {
+                  [cfg.menu, cfg.cards, cfg.hidden] = JSON.parse(was);
+                  saveDb();
+                  again();
+                },
+              });
+            },
+            { kind: 'ghost small', icon: 'reset', size: 15 },
+          ),
+        )
+      : null,
+    h('h4', { style: 'margin:20px 0 8px' }, 'Ou demande-le avec une phrase'),
     h(
       'div',
       { class: 'field' },
       h('input', {
         type: 'text',
-        placeholder: 'Ex. : cache les pays',
+        placeholder: 'Ex. : mets la rétention en premier',
         'aria-label': 'Demande rapide',
         enterkeyhint: 'send',
         value: f.ask || '',
@@ -103,7 +286,7 @@ function shownCard() {
                     onclick: () => {
                       f.said.undo();
                       f.said = null;
-                      redraw();
+                      again();
                     },
                   },
                   'Annuler',
@@ -111,74 +294,76 @@ function shownCard() {
               ]
             : null,
         )
-      : h('p', { class: 'note' }, 'Une phrase simple suffit. Ce n’est pas une IA : elle reconnaît des mots.'),
-    h(
-      'div',
-      { style: 'margin-top:12px' },
-      PAGES.map((p) => {
-        const list = all.filter((b) => b.page === p.id),
-          open = f.open === p.id,
-          n = list.filter((b) => !blockShown(p.id, b.key)).length;
-        return h(
-          'div',
-          { key: p.id },
-          h(
-            'div',
-            { class: 'row' },
-            h(
-              'button',
-              {
-                type: 'button',
-                style: 'flex:1',
-                'aria-expanded': String(open),
-                onclick: () => {
-                  f.open = open ? '' : p.id;
-                  redraw();
-                },
-              },
-              h('span', null, p.name),
-              h(
-                'small',
-                null,
-                `${list.length} élément${list.length > 1 ? 's' : ''}${n ? `, ${n} caché${n > 1 ? 's' : ''}` : ''} · ${open ? 'replier' : 'choisir'}`,
-              ),
-            ),
-            p.id === 'resume' ? null : toggle(pageShown(p.id), (v) => flip(p.id, v), p.name),
-          ),
-          open
-            ? h(
-                'div',
-                { style: 'padding:0 0 10px 14px' },
-                list.map((b) =>
-                  h(
-                    'div',
-                    { class: 'row', key: b.key, style: 'padding:8px 0' },
-                    h('div', null, b.name),
-                    toggle(blockShown(p.id, b.key), (v) => flip(`${p.id}/${b.key}`, v), b.name),
-                  ),
-                ),
-              )
-            : null,
-        );
-      }),
-    ),
-    off
-      ? h(
-          'div',
-          { class: 'btns', style: 'margin-top:12px' },
-          btn(
-            'Tout réafficher',
-            () => {
-              cfg.hidden = {};
-              saveDb();
-              redraw();
-            },
-            { kind: 'ghost small' },
-          ),
-        )
-      : null,
+      : h('p', { class: 'note' }, '« cache les pays », « couleur bleue », « fond noir »… Ce n’est pas une IA : elle reconnaît des mots.'),
   );
 }
+
+// ---------- Les couleurs ----------
+function colors() {
+  const custom = typeof cfg.accent === 'number',
+    pick = (v) => {
+      setCfg('accent', v);
+      redraw();
+    };
+  return [
+    h('div', { class: 'row' }, h('div', null, h('span', null, 'Couleur'), h('small', null, 'boutons, menu et repères de l’appli'))),
+    h(
+      'div',
+      { class: 'swatches', role: 'group', 'aria-label': 'Couleur de l’application' },
+      ACCENTS.map(([id, name, hue]) =>
+        h('button', {
+          type: 'button',
+          key: id,
+          class: cfg.accent === id ? 'on' : '',
+          style: id === 'orange' ? '--sw:#f0a15a' : `--sw:oklch(0.765 0.14 ${hue})`,
+          title: name,
+          'aria-label': name,
+          'aria-pressed': String(cfg.accent === id),
+          onclick: () => pick(id),
+        }),
+      ),
+    ),
+    h(
+      'label',
+      { class: 'hue' + (custom ? ' on' : '') },
+      h('span', null, 'Ou ta propre teinte'),
+      h('input', {
+        type: 'range',
+        min: 0,
+        max: 359,
+        step: 1,
+        'aria-label': 'Ta propre teinte',
+        value: String(hueOf(cfg.accent)),
+        oninput: (e) => setCfg('accent', Number(e.target.value)),
+        onchange: () => redraw(),
+      }),
+    ),
+    row(
+      'Fond',
+      seg(
+        cfg.theme,
+        [
+          ['marron', 'Marron'],
+          ['noir', 'Noir'],
+          ['assorti', 'Assorti'],
+        ],
+        (v) => {
+          setCfg('theme', v);
+          redraw();
+        },
+        'Fond',
+      ),
+      cfg.theme === 'assorti' ? 'teinté avec ta couleur' : null,
+    ),
+  ];
+}
+const KEYS = [
+  ['F5', 'Actualiser maintenant'],
+  ['Ctrl + 1…9', 'Ouvrir un écran, dans l’ordre du menu'],
+  ['← →', 'Changer de jour dans le Résumé'],
+  ['Ctrl + ,', 'Ouvrir les réglages'],
+  ['Échap', 'Fermer une fenêtre ou revenir'],
+];
 export function reglages() {
   const p = me(),
     f = S.form,
@@ -288,17 +473,7 @@ export function reglages() {
       ),
       card(
         { key: 'look', icon: 'palette', title: 'Apparence' },
-        row(
-          'Couleur du fond',
-          seg(
-            cfg.theme,
-            [
-              ['marron', 'Marron'],
-              ['noir', 'Noir'],
-            ],
-            set('theme'),
-          ),
-        ),
+        ...colors(),
         row('Animations', toggle(cfg.motion !== false, set('motion'), 'Animations'), 'à couper si ton téléphone rame'),
         row(
           'À l’ouverture',
@@ -312,23 +487,36 @@ export function reglages() {
           ),
         ),
         row(
-          'Premier écran d’un jeu',
+          'Lecture du direct',
           seg(
-            cfg.page,
+            cfg.pace,
             [
-              ['resume', 'Résumé'],
-              ['direct', 'Maintenant'],
+              [10, '10 s'],
+              [20, '20 s'],
+              [60, '1 min'],
             ],
-            set('page'),
+            set('pace'),
+            'Lecture du direct',
           ),
+          'sur l’écran Maintenant ; plus lent, l’appli use moins de batterie',
         ),
       ),
     ),
     alertCard(),
+    organizer(),
     h(
       'div',
       { class: 'cols', key: 'c2' },
-      shownCard(),
+      APP.platform !== 'android' && wide()
+        ? card(
+            { key: 'keys', icon: 'keyboard', title: 'Raccourcis clavier' },
+            h(
+              'dl',
+              { class: 'keys' },
+              KEYS.map(([k, what]) => [h('dt', null, h('kbd', null, k)), h('dd', null, what)]),
+            ),
+          )
+        : null,
       card(
         { key: 'up', icon: 'download', title: 'Mise à jour', sub: `Version installée : ${APP.version || '?'}` },
         h(
@@ -352,6 +540,19 @@ export function reglages() {
             h('small', null, 'Copie ce résumé technique et donne-le à ton IA. Ta clé n’y est pas.'),
           ),
           copyBtn('Copier', diagnostic, { kind: 'ghost small' }),
+        ),
+        row(
+          'Tout relire chez Roblox',
+          btn(
+            'Relire',
+            () => {
+              for (const x of p.games) wipe(x.universeId);
+              readAgain();
+              toast('L’appli redemande tous les chiffres : compte une à trois minutes.');
+            },
+            { kind: 'ghost small', icon: 'refresh', size: 14 },
+          ),
+          'efface les réponses gardées, pas les journées comptées par l’appli',
         ),
         row(
           'Code du logiciel',

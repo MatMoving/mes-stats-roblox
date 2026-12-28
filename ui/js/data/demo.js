@@ -815,6 +815,8 @@ function servers(g) {
     };
   });
 }
+// Comme dans un vrai jeu, le script ne compte pas exactement comme Roblox : l'application apprend cet écart au fil des jours.
+const SEES = { dau: 0.97, nw: 0.955, ses: 0.98, play: 1.07, back: 0.92 };
 function counters(g, d) {
   const t = truth(g, d),
     gone = (i) => (d === today() ? Math.max(0, Math.min(1, (Date.now() % DAY) / HOUR - i)) : 1), // part déjà passée de l'heure i
@@ -822,7 +824,7 @@ function counters(g, d) {
     near = (v, s) => Math.round(v * part * wob(g.id + d + s, 0.012)),
     mu = Math.log(median(g, g.id + d)),
     h = new Array(EDGES.length + 1).fill(0),
-    n = near(t.ses, 's');
+    n = near(t.ses * SEES.ses, 's');
   for (let i = 0; i < n; i++) {
     const u = rnd(`${g.id}${d}x${i}`),
       v = rnd(`${g.id}${d}y${i}`),
@@ -847,10 +849,10 @@ function counters(g, d) {
     early = SHAPE.map((x, i) => x * (1.3 - i * 0.025)), // la première venue du jour arrive plus tôt que les suivantes
     all = (list) => list.reduce((a, x) => a + x, 0),
     full = (v, k) => v * wob(g.id + d + k, 0.012),
-    hp = by(SHAPE, t.dau * t.play * 60),
-    hn = by(early, full(t.dau, 'd')),
-    hw = by(early, full(t.nw, 'n')),
-    after = (k, rate) => (truth(g, d - k).nw * rate) / 100;
+    hp = by(SHAPE, full(t.dau * SEES.dau * t.play * SEES.play * 60, 'q')),
+    hn = by(early, full(t.dau * SEES.dau, 'd')),
+    hw = by(early, full(t.nw * SEES.nw, 'n')),
+    after = (k, rate) => (truth(g, d - k).nw * SEES.back * rate) / 100;
   const h1 = by(early, after(1, truth(g, d - 1).d1)),
     h7 = by(early, after(7, truth(g, d - 7).d7)),
     back = Array.from({ length: 14 }, (_, k) =>
@@ -873,7 +875,7 @@ function counters(g, d) {
     r: back,
     h,
     hp,
-    hj: by(SHAPE, t.ses),
+    hj: by(SHAPE, t.ses * SEES.ses),
     hn,
     hw,
     h1,

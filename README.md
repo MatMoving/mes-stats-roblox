@@ -1,6 +1,6 @@
 # Mes Stats
 
-Les statistiques de tes jeux Roblox, sur Windows et Android : une note de potentiel sur 100, le direct, la journée calculée au fur et à mesure, tes pubs miniature par miniature, les funnels, ta place face aux autres jeux, du rouge au vert foncé, et une notification à chaque achat.
+Les statistiques de tes jeux Roblox, sur Windows et Android : une note de potentiel sur 100, le direct, la journée calculée au fur et à mesure et la prévision du soir, tes pubs miniature par miniature, les funnels, ta place face aux autres jeux, du rouge au vert foncé, et une notification à chaque achat.
 
 - **Télécharger** : [dernière version](https://github.com/MatMoving/mes-stats-roblox/releases/latest) · [page de téléchargement](https://matmoving.github.io/mes-stats-roblox/)
 - Aucun serveur, aucun compte en ligne : l'application lit tes chiffres directement chez Roblox, avec **ta** clé API.
@@ -33,6 +33,14 @@ Réglages → **Notifications d'achat**, sur chaque appareil où tu les veux. La
 - **Ce qu'un script ne voit pas** : les passes achetées sur la page du jeu, les serveurs privés et les abonnements. Quand Roblox baisse le prix dans le pays du joueur, le montant est une estimation, marquée « ≈ ».
 - Aucun serveur entre les deux : l'application relit la liste chez Roblox avec ta clé. Les achats faits avant d'activer les notifications ne sont pas annoncés.
 
+### Ranger l'application à sa façon
+
+Réglages → **Organise ton appli** : glisse les trois traits pour changer l'ordre des écrans, des cartes d'un écran (touche le nom de l'écran pour les voir) ou des jeux ; l'interrupteur cache un écran ou une carte. Toucher la moitié haute ou basse des trois traits déplace d'une place, et les flèches du clavier aussi. Le premier écran est celui qui s'ouvre quand on choisit un jeu ; sur téléphone, les quatre premiers sont dans la barre du bas. « Tout remettre comme au départ » annule tout.
+
+Réglages → **Apparence** : huit couleurs ou n'importe quelle teinte, trois fonds (marron, noir, assorti à la couleur), animations, écran d'ouverture et vitesse de lecture du direct.
+
+Au clavier : F5 (actualiser), Ctrl + 1 à 9 (ouvrir un écran), ← → (changer de jour dans le Résumé), Ctrl + , (réglages), Échap (revenir).
+
 ### À plusieurs sur un même jeu
 
 Le script est le même pour tous les jeux et s'installe **une seule fois par jeu**. Un collègue n'a besoin que de l'application, d'une clé API **qu'il crée lui-même** et d'un rôle dans le groupe qui donne accès aux statistiques : il voit le même direct. Une clé ne se donne à personne, pas même à celui qui t'a passé l'application : elle reste sur l'appareil, et [Roblox interdit d'en demander une à quelqu'un d'autre](https://en.help.roblox.com/hc/en-us/articles/37924211313044-Creator-Third-Party-App-Policy). « Relier mon jeu » → « Inviter un collègue » donne le message à lui envoyer. Si le script est installé deux fois, une seule copie compte.
@@ -58,9 +66,9 @@ Chez Roblox, une journée va de minuit à minuit UTC : elle se termine à 1 h du
 
 | Moment | Ce que montre l'application | Étiquette |
 |---|---|---|
-| Pendant la journée | Ce que le script a déjà compté, mis à jour en continu, et où la journée finira à ce rythme | En direct |
+| Pendant la journée | Ce que le script a déjà compté, mis à jour en continu ; en pointillé, où la journée finira sans doute | En direct, Prévu |
 | Après minuit UTC | Le calcul de la journée entière, figé | Appli |
-| Le lendemain, souvent vers 18 h en France | Les chiffres publiés par Roblox, qui remplacent le calcul ; l'écart s'affiche | Roblox |
+| Le lendemain, souvent vers 18 h en France | Les chiffres publiés par Roblox, en grand ; dessous, en petit, ce que l'application avait calculé et l'écart | Roblox |
 
 - Le script compte dans la mémoire du jeu (MemoryStore) : joueurs différents, nouveaux, durée de chaque session, retours, acheteurs. Les totaux y restent 16 jours et la courbe de la journée 3 jours. Le comptage continue quand l'application est fermée et le PC éteint.
 - Le jour où le script arrive dans le jeu, il n'en compte que la suite. Ces chiffres restent affichés, avec la mention « compté depuis… », jusqu'à ceux de Roblox. Dans un total ou une courbe de plusieurs jours, la journée est complétée si le script en a vu au moins 60 %, sinon laissée de côté.
@@ -68,7 +76,8 @@ Chez Roblox, une journée va de minuit à minuit UTC : elle se termine à 1 h du
 - Une moyenne sur plusieurs jours est pesée : un jour à 1 000 joueurs compte dix fois plus qu'un jour à 100.
 - La place parmi les autres jeux vient des repères de Roblox pour ton genre (le milieu et le meilleur dixième, jour par jour). Elle est estimée avec une courbe en cloche qui passe par ces deux repères et marquée « environ », sauf quand Roblox donne une place qui va avec ses propres repères. Comparée à neuf places officielles, elle se trompe de 4 points en moyenne. L'étiquette, la couleur, la barre et la phrase viennent du même calcul.
 - **Retour des nouveaux** : une ligne par journée d'arrivée, de la plus ancienne à la plus récente, une colonne par jour passé depuis, jusqu'à J7, en part ou en nombre de joueurs. Huit journées sont affichées : la plus ancienne s'en va le lendemain de son J7. La case de la journée en cours est marquée « en calcul » ; la moyenne ne compte que les journées finies, pesées par leur nombre de nouveaux. Le script ne reconnaît que les joueurs venus depuis son installation : avant, la case attend le chiffre de Roblox. Les nouveaux du jour de l'installation donnent un ordre de grandeur (« ≈ »), si les anciens joueurs y sont rares ; il ne compte pas dans la note.
-- **À ce rythme** : la rétention et le temps de jeu montent au fil de la journée. L'application estime où ils finiront d'après l'heure habituelle des retours les jours d'avant.
+- **Prévu ce soir** : la rétention, le temps de jeu, les joueurs et les sessions montent au fil de la journée. L'application regarde quelle part du total ce jeu atteint d'habitude à la même heure (21 derniers jours ; les plus récents, et ceux du même type, semaine ou week-end, comptent plus) et complète. Pour la rétention et le temps de jeu, tôt dans la journée, elle s'appuie aussi sur le niveau habituel du jeu. La fourchette contient le vrai chiffre environ huit fois sur dix.
+- **Apprendre de ses écarts** : quand Roblox publie une journée que le script a comptée, l'application la compare à son calcul. Un écart qui se répète est corrigé les jours suivants, sur les journées pas encore publiées et sur la prévision ; un écart qui change de sens d'un jour à l'autre est du hasard et ne corrige rien. Les prévisions passées sont aussi rejouées à la même heure, pour corriger celle du jour. Sur 40 jeux inventés dont le comptage s'écartait de 6 à 12 % de celui de Roblox, l'écart est descendu vers 2 %. La carte « L'appli apprend de ses écarts » (bas du Résumé) montre le vrai résultat de ton jeu.
 - L'écran **Algorithme** suit ce que Roblox dit regarder pour l'accueil ([documentation](https://create.roblox.com/docs/discovery)) ; seuls les joueurs venus de l'accueil y comptent.
 - Dans l'application, chaque chiffre a un bouton « i » qui explique ce qu'il veut dire et comment il est obtenu.
 
@@ -123,7 +132,8 @@ Roblox ne donne pas à une clé API les lectures, leur coût ni le temps de jeu 
 | `src-tauri/` | Cœur natif en Rust ([Tauri 2](https://tauri.app)) : stockage local, requêtes vers la liste de serveurs autorisés, ouverture des liens, mise à jour sur Windows (`src/maj.rs`), surveillance des achats (`src/veille.rs`), fenêtre, icône près de l'horloge et notifications de Windows (`src/bureau.rs`). `android/` : le service et les notifications d'Android, en Kotlin. `installateur/` : ce qui permet à l'installateur de remplacer l'ancienne version sans question. |
 | `ui/` | Interface en HTML, CSS et JavaScript, sans dépendance. `js/core` : base ; `js/data` : lecture et calculs ; `js/ui` : graphiques et morceaux d'écran ; `js/screens` : les écrans. |
 | `roblox/` | Script du jeu, petit script des achats, et textes à donner à son IA. Après une modification : `npm run script`, qui les recopie dans l'interface et vérifie que la partie « Achats » est la même dans les deux scripts. |
-| `tests/` | Simulation du script et vérification des calculs (`npm test`, avec l'interpréteur [Luau](https://github.com/luau-lang/luau/releases)). Le cœur Rust a ses propres tests : `cargo test --lib` dans `src-tauri/`. |
+| `tests/` | Simulation du script et vérification des calculs, des prévisions et de l'apprentissage (`npm test`, avec l'interpréteur [Luau](https://github.com/luau-lang/luau/releases)). Le cœur Rust a ses propres tests : `cargo test --lib` dans `src-tauri/`. |
+| `src-tauri/icons/` | Le logo. `dessins/` contient les originaux (SVG) : une version normale, une simplifiée pour les petites tailles, et les trois couches de l'icône Android (`telephone/`, assemblées par `tauri icon`). |
 | `site/` | Page de téléchargement (GitHub Pages). |
 
 ```

@@ -96,7 +96,9 @@ fn tray(app: &AppHandle) {
 fn add_tray(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "ouvrir", "Ouvrir Mes Stats", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
-    let mut icon = TrayIconBuilder::with_id(TRAY)
+    // Le logo simplifié, sans ondes : à cette taille, il reste lisible.
+    TrayIconBuilder::with_id(TRAY)
+        .icon(tauri::include_image!("icons/32x32.png"))
         .tooltip("Mes Stats te prévient à chaque achat")
         .menu(&Menu::with_items(app, &[&show, &quit])?)
         .show_menu_on_left_click(false)
@@ -114,11 +116,8 @@ fn add_tray(app: &AppHandle) -> tauri::Result<()> {
             {
                 open(icon.app_handle(), None);
             }
-        });
-    if let Some(image) = app.default_window_icon() {
-        icon = icon.icon(image.clone());
-    }
-    icon.build(app)?;
+        })
+        .build(app)?;
     Ok(())
 }
 

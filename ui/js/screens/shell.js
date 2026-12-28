@@ -3,8 +3,9 @@ import { h, num, part } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 import { openPop, closePop } from '../ui/parts.js';
 import { S, go, home, openGame, openPage } from '../core/nav.js';
-import { cfg, me, gameOf } from '../core/store.js';
+import { cfg, gameOf } from '../core/store.js';
 import { APP } from '../core/bridge.js';
+import { menuOrder, gamesOrder } from '../ui/ordre.js';
 import { DAY, today, closeHour, left, int, ago } from '../core/format.js';
 import { G, queue } from '../data/roblox.js';
 import { SETTLE } from '../data/day.js';
@@ -23,7 +24,9 @@ export const PAGES = [
   { id: 'algo', name: 'Algorithme', icon: 'algo' },
   { id: 'avis', name: 'Avis', icon: 'avis' },
 ];
-const shown = () => PAGES.filter((p) => !cfg.hidden[p.id]);
+// Les écrans, dans l'ordre choisi dans les réglages.
+export const pagesInOrder = () => menuOrder().map((id) => PAGES.find((p) => p.id === id));
+export const shown = () => pagesInOrder().filter((p) => !cfg.hidden[p.id]);
 const inGame = () => S.view === 'jeu' || S.view === 'relier';
 
 function pill(g) {
@@ -37,12 +40,11 @@ function pill(g) {
   );
 }
 function chooser() {
-  const p = me();
   return h(
     'div',
     { class: 'menu' },
     h('h4', null, 'Changer de jeu'),
-    p.games.map((x) =>
+    gamesOrder().map((x) =>
       h(
         'button',
         {
@@ -129,13 +131,28 @@ export function dayBox() {
 const nav = (items) =>
   part('nav', 'nav', 'nav', items, (n, first) => {
     const glide = h('i', { class: 'glide', style: 'opacity:0' });
+    let was = '';
     const set = (list, jump) => {
-      n.replaceChildren(
-        glide,
-        ...list.map((x) =>
-          h('button', { type: 'button', class: x.on ? 'on' : '', 'aria-current': x.on ? 'page' : null, onclick: x.run }, icon(x.icon, 18), x.name),
-        ),
-      );
+      const same = list.map((x) => `${x.icon}/${x.name}`).join('|');
+      if (same !== was)
+        n.replaceChildren(
+          glide,
+          ...list.map((x) =>
+            h('button', { type: 'button' }, icon(x.icon, 18), h('span', null, x.name), 'live' in x ? h('i', { class: 'dot off' }) : null),
+          ),
+        );
+      was = same;
+      // Mêmes boutons : on ne change que ce qui bouge, sinon les ondes du direct repartiraient de zéro à chaque mise à jour.
+      list.forEach((x, i) => {
+        const b = n.children[i + 1],
+          dot = b.querySelector('.dot'),
+          cls = 'dot ' + (x.live ? 'online' : 'off');
+        b.className = x.on ? 'on' : '';
+        if (x.on) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+        b.onclick = x.run;
+        if (dot && dot.className !== cls) dot.className = cls;
+      });
       requestAnimationFrame(() => {
         const b = n.querySelector('button.on');
         if (!b) {
@@ -167,7 +184,13 @@ export function side() {
     inGame() ? dayBox() : null,
     inGame()
       ? nav([
-          ...shown().map((p) => ({ name: p.name, icon: p.icon, on: S.view === 'jeu' && S.page === p.id, run: () => openPage(p.id) })),
+          ...shown().map((p) => ({
+            name: p.name,
+            icon: p.icon,
+            on: S.view === 'jeu' && S.page === p.id,
+            run: () => openPage(p.id),
+            ...(p.id === 'direct' ? { live: playersNow(G(S.id)).v > 0 } : {}),
+          })),
           { name: 'Relier mon jeu', icon: 'link', on: S.view === 'relier', run: () => go('relier') },
         ])
       : null,
@@ -214,6 +237,7 @@ export function top(refresh) {
     ),
   ];
 }
+// La barre du bas a quatre places : Résumé, Direct, Joueurs et Ventes d'origine, ou les quatre premiers écrans de l'ordre choisi.
 const DOCK = ['resume', 'direct', 'joueurs', 'ventes'];
 export function dock() {
   if (S.view !== 'jeu')
@@ -222,8 +246,9 @@ export function dock() {
       ['Ajouter', 'plus', S.view === 'add', () => go('add')],
       ['Réglages', 'reglages', S.view === 'reglages', () => go('reglages')],
     ].map(([n, i, on, run]) => h('button', { type: 'button', key: 'x' + i, class: on ? 'on' : '', onclick: run }, icon(i, 21), n));
-  const list = shown().filter((p) => DOCK.includes(p.id)),
-    rest = PAGES.filter((p) => !DOCK.includes(p.id) && !cfg.hidden[p.id]),
+  const all = shown(),
+    list = cfg.menu.length ? all.slice(0, 4) : all.filter((p) => DOCK.includes(p.id)),
+    rest = all.filter((p) => !list.includes(p)),
     inRest = rest.some((p) => p.id === S.page);
   const more = () =>
     openPop(
@@ -280,7 +305,7 @@ export function dock() {
         'button',
         { type: 'button', key: p.id, class: S.page === p.id ? 'on' : '', onclick: () => openPage(p.id) },
         icon(p.icon, 21),
-        p.id === 'direct' ? 'Direct' : p.name,
+        p.id === 'direct' ? ['Direct', h('i', { class: 'dot ' + (playersNow(G(S.id)).v > 0 ? 'online' : 'off') })] : p.name,
       ),
     ),
     h(

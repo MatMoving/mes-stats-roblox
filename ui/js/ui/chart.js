@@ -168,8 +168,10 @@ const at = (p, x) => {
 let uid = 0;
 
 /* Un graphique complet.
-   series : [{ id, name, color, p: [[x, y, provenance?]], area?, ghost?, guide?, dots? }]
+   series : [{ id, name, color, p: [[x, y, provenance?, plus?]], area?, ghost?, guide?, soon?, dots? }]
      guide : ligne de repère qui bouge avec les jours · dots : couleur de chaque point · « cours » : dernier point relié en pointillés
+     soon : une prévision, tracée en points ronds avec un bout creux
+     plus : { now } le point est une prévision, et voilà ce qui est compté pour l'instant · { app } ce que l'application avait calculé
    type : line (par défaut) · bars · stack · mirror (arrivées vers le haut, départs vers le bas)
    x : day · hour · minute        dom : bornes de l'axe horizontal
    fmt : écriture d'une valeur    axis : écriture sur l'axe
@@ -324,6 +326,14 @@ export function chart(o) {
         clip.setAttribute('width', w);
       } else {
         const rankOf = (q) => (q.guide ? 0 : q.ghost ? 1 : q.id === hot ? 3 : 2),
+          // Une prévision ne ressemble jamais à un chiffre mesuré : des points ronds, un bout creux, et le mot « prévu ».
+          dotted = (d, color) => kids.push(s('path', { d, class: 'ln fc', stroke: color, 'vector-effect': 'non-scaling-stroke' })),
+          hollow = (x, y, color, word) => {
+            if (k < 0.97) return;
+            kids.push(s('circle', { cx: x, cy: y, r: 5, class: 'soon', stroke: color }));
+            const left = x > w * 0.6;
+            kids.push(text(left ? x - 10 : x + 10, y < t + 16 ? y + 15 : y - 9, word, left ? 'end' : 'start', 'reft'));
+          },
           byDay = !o.bare && ((o.x || 'day') === 'day' || o.x === 'week');
         for (const q of [...list].sort((a, b) => rankOf(a) - rankOf(b))) {
           const p = (g.p.get(q.id) || []).map(([x, v]) => [X(x), Y(v)]);
@@ -334,12 +344,19 @@ export function chart(o) {
             if (e[1] > t) kids.push(text(w - r - 2, e[1] - 6, q.tag || q.name, 'end', 'reft'));
             continue;
           }
-          const open = !q.ghost && p.length > 1 && (q.p[q.p.length - 1] || [])[2] === 'cours', // journée pas finie
+          if (q.soon) {
+            dotted(p.length > 1 ? path(p) : '', q.color);
+            hollow(e[0], e[1], q.color, `prévu ${o.fmt(q.p[q.p.length - 1][1])}`);
+            continue;
+          }
+          const tail = q.p[q.p.length - 1] || [],
+            ahead = !q.ghost && tail[2] === 'cours' && tail[3] && tail[3].now != null, // ce point est une prévision
+            open = !q.ghost && p.length > 1 && tail[2] === 'cours', // journée pas finie
             solid = open ? p.slice(0, -1) : p,
             runs = pieces(solid, g.p.get(q.id), o.gap),
             d = runs.map((r) => (r.length > 1 ? path(r) : `M${r[0][0].toFixed(1)},${r[0][1].toFixed(1)}h.01`)).join(''),
             z = solid[solid.length - 1];
-          if (q.area !== false && !q.ghost && list.filter((x) => !x.ghost && !x.guide).length === 1)
+          if (q.area !== false && !q.ghost && list.filter((x) => !x.ghost && !x.guide && !x.soon).length === 1)
             kids.push(
               s('path', {
                 d: runs.map((r) => (r.length > 1 ? `${path(r)}L${r[r.length - 1][0]},${Y(0)}L${r[0][0]},${Y(0)}Z` : '')).join(''),
@@ -355,8 +372,20 @@ export function chart(o) {
               'vector-effect': 'non-scaling-stroke',
             }),
           );
-          if (open && !(o.gap && g.p.get(q.id)[p.length - 1][0] - g.p.get(q.id)[p.length - 2][0] > o.gap))
-            kids.push(s('path', { d: `M${z[0]},${z[1]}L${e[0]},${e[1]}`, class: 'ln op', stroke: q.color, 'vector-effect': 'non-scaling-stroke' }));
+          if (open && !(o.gap && g.p.get(q.id)[p.length - 1][0] - g.p.get(q.id)[p.length - 2][0] > o.gap)) {
+            const d = `M${z[0]},${z[1]}L${e[0]},${e[1]}`;
+            if (ahead) dotted(d, q.color);
+            else kids.push(s('path', { d, class: 'ln op', stroke: q.color, 'vector-effect': 'non-scaling-stroke' }));
+          }
+          if (ahead) {
+            // du chiffre compté pour l'instant (point plein) à la prévision de ce soir (point creux), une barre en pointillé
+            const y = Y(tail[3].now);
+            if (Math.abs(y - e[1]) > 9) {
+              kids.push(s('line', { x1: e[0], x2: e[0], y1: y, y2: e[1] + (y > e[1] ? 6 : -6), class: 'ln fc', stroke: q.color }));
+              if (k > 0.97) kids.push(s('circle', { cx: e[0], cy: y, r: 4, fill: q.color, class: 'end beat' }));
+            }
+            hollow(e[0], e[1], (q.dots && q.dots(tail)) || q.color, 'prévu');
+          }
           const room = (w - l - r) / Math.max(1, (g.x[1] - g.x[0]) / ((p.length > 1 ? q.p[1][0] - q.p[0][0] : DAY) || DAY)); // place entre deux points
           if (o.hub) {
             const size = q.id === hot ? 4.6 : 3.7,
@@ -366,8 +395,11 @@ export function chart(o) {
           }
           if (byDay && !q.ghost && !q.dots && room > 15)
             p.slice(0, -1).forEach((c) => kids.push(s('circle', { cx: c[0], cy: c[1], r: 3.1, fill: q.color, class: 'end' })));
-          if (q.dots) p.forEach((c, i) => kids.push(s('circle', { cx: c[0], cy: c[1], r: 5, fill: q.dots(q.p[i]) || q.color, class: 'end' })));
-          if (!q.ghost && !o.bare && k > 0.97)
+          if (q.dots)
+            (ahead ? p.slice(0, -1) : p).forEach((c, i) =>
+              kids.push(s('circle', { cx: c[0], cy: c[1], r: 5, fill: q.dots(q.p[i]) || q.color, class: 'end' })),
+            );
+          if (!q.ghost && !ahead && !o.bare && k > 0.97)
             kids.push(
               s('circle', {
                 cx: e[0],
@@ -377,7 +409,7 @@ export function chart(o) {
                 class: 'end' + (o.live || open ? ' beat' : ''),
               }),
             );
-          if (p.length === 1) kids.push(s('circle', { cx: e[0], cy: e[1], r: 4, fill: q.color, class: 'end' }));
+          if (p.length === 1 && !ahead) kids.push(s('circle', { cx: e[0], cy: e[1], r: 4, fill: q.color, class: 'end' }));
         }
         clip.setAttribute('width', l + (w - l) * k + 10 * k);
       }
@@ -557,13 +589,19 @@ export function chart(o) {
       if (!foot && src) foot = { text: src === 'cours' ? 'Journée en cours, calculée en direct' : 'Calculé par l’appli' };
       if (o.foot) foot = o.foot(x) || foot;
       if (o.type === 'stack' && rowsAt.length > 1) foot = { text: `Total ${o.fmt(rowsAt.reduce((a, z) => a + z.p[1], 0))}` };
-      showTip(
-        title,
-        rowsAt.map((z) => ({ name: z.q.name, color: (z.q.dots && z.q.dots(z.p)) || z.q.color, ghost: z.q.ghost || z.q.guide, v: o.fmt(z.p[1]) })),
-        e.clientX,
-        e.clientY,
-        foot,
-      );
+      const line = (z) => {
+        const color = (z.q.dots && z.q.dots(z.p)) || z.q.color,
+          more = z.p[3] || {},
+          one = { name: z.q.name, color, ghost: z.q.ghost || z.q.guide, v: o.fmt(z.p[1]) };
+        if (more.now != null)
+          return [
+            { ...one, name: 'Prévu ce soir', ghost: true, v: `≈ ${one.v}` },
+            { ...one, name: 'Compté pour l’instant', color: z.q.color, v: o.fmt(more.now) },
+          ];
+        if (z.q.soon) return [{ ...one, ghost: true, v: `≈ ${one.v}` }];
+        return more.app != null ? [one, { name: 'Calcul de l’appli', color: 'var(--mut)', ghost: true, v: o.fmt(more.app) }] : [one];
+      };
+      showTip(title, rowsAt.flatMap(line), e.clientX, e.clientY, foot);
     }
     function leave(e) {
       clearTimeout(rest);
@@ -613,12 +651,21 @@ export function chart(o) {
                       if (o.hub && e.pointerType === 'mouse') light(null);
                     },
                   },
-                  o.hub
+                  o.hub || q.soon
                     ? s(
                         'svg',
                         { width: 26, height: 12, viewBox: '0 0 26 12', 'aria-hidden': 'true' },
-                        s('line', { x1: 1, x2: 25, y1: 6, y2: 6, stroke: q.color, 'stroke-width': 2.4, 'stroke-linecap': 'round' }),
-                        s('path', { d: form(q.color, 13, 6, 3.6), fill: q.color }),
+                        s('line', {
+                          x1: q.soon ? 3 : 1,
+                          x2: 25,
+                          y1: 6,
+                          y2: 6,
+                          stroke: q.color,
+                          'stroke-width': q.soon ? 3 : 2.4,
+                          'stroke-linecap': 'round',
+                          'stroke-dasharray': q.soon ? '0 6' : null,
+                        }),
+                        q.soon ? null : s('path', { d: form(q.color, 13, 6, 3.6), fill: q.color }),
                       )
                     : h('i', { class: q.ghost ? 'gh' : '', style: `background:${q.color}` }),
                   h('span', null, q.name),
@@ -677,7 +724,9 @@ export function chart(o) {
                   h('td', null, name(x)),
                   o.series.map((q) => {
                     const p = q.p.find((y) => y[0] === x);
-                    return h('td', null, p ? o.fmt(p[1]) : '—');
+                    if (!p) return h('td', null, '—');
+                    const more = p[3] || {};
+                    return h('td', null, more.now != null ? `${o.fmt(more.now)} (prévu ≈ ${o.fmt(p[1])})` : `${q.soon ? '≈ ' : ''}${o.fmt(p[1])}`);
                   }),
                 ),
               ),

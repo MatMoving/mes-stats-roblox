@@ -1,16 +1,27 @@
 // Les journées. Pour chaque chiffre et chaque jour (UTC), dans cet ordre :
 //   1. le chiffre officiel de Roblox, dès qu'il est publié ;
-//   2. sinon le calcul de l'application, à partir de ce que le script du jeu a compté dans la journée ;
-//   3. pour aujourd'hui, le même calcul sur la journée en cours.
+//   2. sinon le calcul de l'application, à partir de ce que le script du jeu a compté dans la journée, corrigé de ce que les
+//      journées déjà publiées par Roblox lui ont appris (apprend.js) ;
+//   3. pour aujourd'hui, le compte en cours, et une prévision de ce qu'il sera ce soir.
 import { me } from '../core/store.js';
 import { DAY, HOUR, MIN, today, dayOf } from '../core/format.js';
 import { G, rows, pts, keep, changed, last, has } from './roblox.js';
 import { ADS } from './paths.js';
 import { readMap } from './live.js';
+import { lesson, range } from './apprend.js';
 
 export const EDGES = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800, 2400, 3600, 5400, 7200, 10800];
 const PCT = new Set(['d1', 'd7', 'd30', 'cvr', 'ptr', 'stick', 'coh', 'd1Src']); // Roblox donne ces taux en fraction : 0,039 = 3,9 %
 const sum = (a) => (a || []).reduce((x, y) => x + (y || 0), 0);
+// Un calcul gardé en mémoire tant que les données du jeu ne changent pas.
+const memory = new WeakMap();
+function once(g, key, make) {
+  const stamp = `${g.rev}/${today()}/${Object.keys(g.days).length}/${Object.keys(g.q).length}`;
+  let m = memory.get(g);
+  if (!m || m.stamp !== stamp || m.days !== g.days) memory.set(g, (m = { stamp, days: g.days, kept: new Map() }));
+  if (!m.kept.has(key)) m.kept.set(key, make());
+  return m.kept.get(key);
+}
 
 // ---------- Ce que le script a compté ----------
 export async function pollDays(id) {
@@ -159,6 +170,7 @@ function seenShare(g, d) {
   return 1 - (s == null ? from / 24 : s);
 }
 const SEEN = 0.6; // part d'une journée qu'il faut avoir vue pour la compléter
+const ENOUGH = 5; // retours qu'il faut pour estimer une rétention tôt dans la journée
 // Nouveaux joueurs d'une journée : le chiffre de Roblox, sinon celui du script. S'il a été installé en route, on complète (« environ »).
 export function newcomers(g, d) {
   const o = official(g, 'nw', d);
@@ -278,16 +290,63 @@ export function computed(g, k, d) {
 }
 const LAG = { d1: 1, d7: 7, d30: 30 };
 export const lagOf = (k) => LAG[k] || 0;
+
+// ---------- Ce que l'application apprend ----------
+// Quand Roblox publie une journée, on regarde de combien notre compte s'en écartait. L'écart qui se répète est corrigé les jours suivants.
+const LEARNS = new Set(['dau', 'nw', 'ses', 'play', 'len', 'med', 'pay', 'cvr', 'arppu', 'arpu', 'd1', 'd7', 'd30']);
+const SOLD = new Set(['pay', 'cvr', 'arppu', 'arpu']);
+const WHOLE = new Set(['dau', 'nw', 'ses', 'pay']);
+const PAST = 45; // jours regardés en arrière
+const FADE = 0.93; // une vieille leçon compte un peu moins qu'une récente
+// Cette journée a-t-elle été vue en entier, avec les bons nouveaux joueurs ? Sinon elle n'apprend rien et ne se corrige pas.
+function clean(g, k, d) {
+  const lag = lagOf(k),
+    of = lag ? tracked(g, d) : null;
+  return covered(g, d + lag) && (!lag || !!(of && !of.about && !of.rough));
+}
+const gap = (g, k, d) =>
+  once(g, `gap/${k}/${d}`, () => {
+    const a = clean(g, k, d) ? computed(g, k, d) : null,
+      b = a > 0 ? official(g, k, d) : null,
+      c = g.days[d + lagOf(k)];
+    if (!(b > 0) || !c) return null;
+    const n = lagOf(k) ? backs(g, d, lagOf(k)) : SOLD.has(k) ? c.pay : c.n;
+    return { e: Math.log(b / a), w: n / (n + 15) };
+  });
+// Tout ce qu'on savait sur ce chiffre avant la journée `d`.
+export const taught = (g, k, d) =>
+  once(g, `fix/${k}/${d}`, () => {
+    const list = [];
+    for (let i = 1; i <= PAST; i++) {
+      const x = gap(g, k, d - i);
+      if (x) list.push({ e: x.e, w: x.w * FADE ** (i - 1) });
+    }
+    return lesson(list);
+  });
+// Le calcul de l'application pour une journée finie : ses comptes, corrigés de ce qu'elle avait appris les jours d'avant.
+export function guess(g, k, d) {
+  if (k === 'ret') {
+    const all = guess(g, 'dau', d),
+      nw = guess(g, 'nw', d);
+    return all == null || nw == null ? null : Math.max(0, all - nw);
+  }
+  const a = computed(g, k, d);
+  if (a == null || !LEARNS.has(k) || !clean(g, k, d)) return a;
+  const v = a * taught(g, k, d).k;
+  return WHOLE.has(k) ? Math.round(v) : PCT.has(k) ? Math.min(100, v) : v;
+}
+
 const OTHER = new Set(['rev', 'peak']); // calculés avec les relevés de Roblox, heure par heure : toujours la journée entière
 // Valeur d'un jour, avec sa provenance : roblox · appli · cours (journée pas finie). `part` : compté depuis l'arrivée du script seulement.
+// off : le chiffre de Roblox · app : ce que l'application avait calculé de son côté
 export function val(g, k, d) {
-  const off = official(g, k, d),
-    app = computed(g, k, d),
-    open = d + lagOf(k) >= today();
-  if (open) {
-    const v = app != null ? app : off;
+  const off = official(g, k, d);
+  if (d + lagOf(k) >= today()) {
+    const now = computed(g, k, d),
+      v = now != null ? now : off;
     return { d, v, off: null, app: v, src: v == null ? null : 'cours' };
   }
+  const app = guess(g, k, d);
   if (off != null) return { d, v: off, off, app, src: 'roblox' };
   return { d, v: app, off, app, src: app == null ? null : 'appli', part: app != null && !LAG[k] && !OTHER.has(k) && partial(g, d) };
 }
@@ -317,11 +376,12 @@ export function returned(g, d, k, of = newcomers(g, d)) {
   if (at > today()) return { state: 'futur' };
   const off = open ? null : published(g, d, k);
   if (off != null) return { state: 'fini', v: off, n: size == null ? null : Math.round((off * size) / 100) };
-  const v = comeback(g, d, k);
+  const fixed = !open && CARD[k], // la même correction que sur la carte
+    v = fixed ? guess(g, CARD[k], d) : comeback(g, d, k);
   if (v == null) return { state: open ? 'attend' : 'vide' };
   // vu en partie seulement : le nombre de joueurs va avec le total « environ » de la ligne
-  const rough = size != null && tracked(g, d).rough;
-  return { state: open ? 'cours' : 'fini', v, n: Math.round(rough ? (v * size) / 100 : backs(g, d, k)) };
+  const share = size != null && (fixed || tracked(g, d).rough);
+  return { state: open ? 'cours' : 'fini', v, n: Math.round(share ? (v * size) / 100 : backs(g, d, k)) };
 }
 // Le tableau : une ligne par journée d'arrivée, de la plus ancienne à la plus récente, et la moyenne des journées finies, pesée par le nombre de nouveaux.
 export function returns(g, n, days) {
@@ -481,19 +541,118 @@ function arrivals(g, d, f) {
     lost = sum(c[f]) * (1 / w - 1);
   return c[f].map((v, h) => v + (lost * before[h]) / sum(before));
 }
-// D'habitude, quelle part des retours d'une journée est déjà arrivée à cette heure-ci ?
-export function doneShare(g, field) {
-  const t = today(),
-    h = nowH(),
-    late = g.since && dayOf(g.since) === t ? (g.since % DAY) / HOUR : 0, // script installé aujourd'hui : il n'a vu que la suite
-    part = (list) => shareAt(list, h) - (late ? shareAt(list, late) : 0);
-  for (const f of [field, 'hn', 'hj']) {
-    const acc = new Array(24).fill(0);
-    for (let d = t - 1; d >= t - 7; d--) (arrivals(g, d, f) || []).forEach((v, i) => (acc[i] += v));
-    if (sum(acc) >= 40) return part(acc);
+// ---------- La prévision de ce soir ----------
+// L'habitude du jeu avant la journée `D` : à quelles heures arrivent les retours, les joueurs… Les jours récents et du même genre
+// (semaine ou week-end) comptent plus ; un jour très chargé ne compte pas plus de 300 arrivées, sinon il ferait l'habitude à lui seul.
+const weekend = (d) => ((d + 4) % 7 === 6 || (d + 4) % 7 === 0 ? 1 : 0); // samedi ou dimanche
+const likeness = (D, d) => 0.94 ** (D - 1 - d) * (weekend(d) === weekend(D) ? 1 : 0.45);
+const habit = (g, field, D) =>
+  once(g, `habit/${field}/${D}`, () => {
+    for (const f of [field, 'hn', 'hj']) {
+      const acc = new Array(24).fill(0);
+      let seen = 0;
+      for (let d = D - 1; d >= D - 21; d--) {
+        const list = arrivals(g, d, f),
+          n = sum(list);
+        if (!n) continue;
+        const w = likeness(D, d) * Math.min(1, 300 / n);
+        list.forEach((v, h) => (acc[h] += v * w));
+        seen += n;
+      }
+      if (seen >= 40) return acc;
+    }
+    const acc = crowd(g, D - 1);
+    return sum(acc) ? acc : null;
+  });
+// D'habitude, quelle part d'une journée est déjà arrivée à cette heure-ci ?
+export function doneShare(g, field, D = today(), h = nowH()) {
+  const list = habit(g, field, D),
+    late = g.since && dayOf(g.since) === D ? (g.since % DAY) / HOUR : 0; // script installé ce jour-là : il n'a vu que la suite
+  return list ? shareAt(list, h) - (late ? shareAt(list, late) : 0) : (h - late) / 24;
+}
+// Le temps de jeu par joueur monte au fil de la journée : de combien, d'habitude, entre cette heure-ci et le soir ?
+function growth(g, D, h) {
+  let all = 0,
+    w = 0;
+  for (let d = D - 1; d >= D - 21; d--) {
+    const y = detail(g, d),
+      n = y ? upTo(y.hn, h) : 0,
+      p = n >= 20 ? upTo(y.hp, h) / n : 0;
+    if (!(p > 0)) continue;
+    const k = likeness(D, d) * (n / (n + 40));
+    all += k * Math.log(y.pt / y.n / p);
+    w += k;
   }
-  const acc = crowd(g, t - 1);
-  return sum(acc) ? part(acc) : (h - late) / 24;
+  return w ? Math.exp(all / w) : null;
+}
+const RISE = { d1: 'h1', d7: 'h7', dau: 'hn', nw: 'hw', ses: 'hj' }; // ce qui monte jusqu'à minuit, et le compte par heure qui va avec
+// Où ce chiffre finirait-il, au rythme habituel ? `n` : déjà compté · v : la part de hasard, forte quand il y a peu de monde
+function aim(g, k, D, h, n) {
+  if (k === 'play') {
+    const up = growth(g, D, h);
+    return up ? { p: n * up, v: 0 } : null;
+  }
+  const share = doneShare(g, RISE[k] || 'hn', D, h);
+  return share > 0 ? { p: n / Math.min(1, share), v: (1 - Math.min(1, share)) / Math.max(1, n) } : null;
+}
+// Rejoue les journées finies : à cette heure-là, qu'aurait annoncé l'application, et qu'est-ce que la journée a donné ?
+const replay = (g, k, half) =>
+  once(g, `replay/${k}/${half}`, () => {
+    const t = today(),
+      h = half / 2,
+      lag = lagOf(k),
+      list = [];
+    for (let D = t - 1; D >= t - 21; D--) {
+      const c = detail(g, D),
+        d = D - lag,
+        real = c && clean(g, k, d) ? (official(g, k, d) ?? guess(g, k, d)) : null;
+      if (!(real > 0)) continue;
+      const seen = upTo(c.hn, h),
+        n = k === 'play' ? (seen >= 20 ? upTo(c.hp, h) / seen / 60 : 0) : upTo(c[RISE[k]], h),
+        x = n >= (k === 'play' ? 0.01 : ENOUGH) ? aim(g, k, D, h, n) : null;
+      if (!x || !(x.p > 0)) continue;
+      const said = lag ? (x.p / tracked(g, d).n) * 100 : x.p;
+      list.push({ e: Math.log(real / said), v: x.v, w: (FADE ** (t - 1 - D) * 0.005) / (0.005 + x.v) });
+    }
+    return lesson(list);
+  });
+// Le niveau habituel d'un taux avant la journée `D`, et de combien il bouge d'un jour à l'autre (en logarithme).
+const usual = (g, k, D) =>
+  once(g, `usual/${k}/${D}`, () => {
+    const list = [];
+    for (let d = D - 1; d >= D - 14; d--) {
+      const x = val(g, k, d - lagOf(k));
+      if (x.v > 0 && !x.part) list.push({ y: Math.log(x.v), w: 0.85 ** (D - 1 - d) * (weekend(d) === weekend(D) ? 1 : 0.6) });
+    }
+    if (list.length < 3) return null;
+    const all = sum(list.map((x) => x.w)),
+      m = sum(list.map((x) => x.y * x.w)) / all,
+      v = (sum(list.map((x) => x.w * (x.y - m) ** 2)) / all) * (list.length / (list.length - 1));
+    return { m, v: (v * list.length + 0.03) / (list.length + 1) };
+  });
+// La prévision pour ce soir, corrigée de ce que les journées déjà finies ont appris. n : déjà compté · per : pour en faire un pourcentage
+// Un taux mesuré sur dix retours dit encore peu de chose : tant qu'il y a peu de monde, le niveau habituel du jeu compte aussi.
+function forecast(g, k, n, per = 1) {
+  const x = aim(g, k, today(), nowH(), n);
+  if (!x) return null;
+  const past = RISE[k] || k === 'play' ? replay(g, k, Math.round(nowH() * 2)) : null,
+    l = past && past.n ? past : taught(g, k, today() - lagOf(k)),
+    top = PCT.has(k) ? 100 : Infinity,
+    level = lagOf(k) || k === 'play' ? usual(g, k, today()) : null;
+  let est = (x.p / per) * l.k,
+    v = x.v + l.sys * l.sys;
+  if (level && est > 0) {
+    // Très loin de l'habitude (une mise à jour qui change tout) : c'est la journée d'aujourd'hui qu'on croit.
+    const far = Math.abs(Math.log(est) - level.m) / Math.sqrt(v + level.v),
+      own = 1 / v,
+      habitual = 1 / (level.v * Math.max(1, far / 1.3) ** 4);
+    est = Math.exp((own * Math.log(est) + habitual * level.m) / (own + habitual));
+    v = 1 / (own + habitual);
+  }
+  const r = range(est, v),
+    // un compte ne redescend pas : la prévision ne peut pas être sous ce qui est déjà là
+    floor = WHOLE.has(k) || lagOf(k) ? n / per : 0;
+  return { est: Math.min(top, Math.max(floor, est)), lo: Math.max(floor, r.lo), hi: Math.min(top, r.hi), days: l.n };
 }
 // Où en était ce chiffre hier à la même heure ?
 export function sameHour(g, k) {
@@ -531,7 +690,6 @@ export function sameHour(g, k) {
   }
 }
 const EARLY = 0.12; // avant cette part de la journée, le chiffre est montré tout de suite, mais annoncé comme très provisoire
-const ENOUGH = 5; // retours qu'il faut pour estimer une rétention si tôt
 export const dawn = () => nowH() / 24 < EARLY;
 // La journée en cours : ce qui est compté à cet instant, l'âge de ce compte, et où la journée finirait à ce rythme.
 export function live(g, k) {
@@ -549,9 +707,13 @@ export function live(g, k) {
       prev: sameHour(g, k),
       at: fromRoblox ? (g.q[k === 'rev' ? 'robH' : pub ? 'adUsd' : 'ccuH'] || {}).at : c && c.t1 * 1000,
     };
+  // soon : { est, lo, hi, days }, la prévision de ce soir, sa fourchette, et le nombre de journées qui ont servi à la corriger
+  const plan = (n, per) => {
+    const f = forecast(g, k, n, per);
+    if (f) Object.assign(out, { est: f.est, soon: f });
+  };
   if (lag && c) {
-    const n = tracked(g, t - lag),
-      share = doneShare(g, k === 'd1' ? 'h1' : k === 'd7' ? 'h7' : 'hn');
+    const n = tracked(g, t - lag);
     out.back = lag === 30 ? c.r30 : (c.r || [])[lag - 1];
     out.base = n && n.n;
     out.about = !!(n && n.about);
@@ -559,18 +721,15 @@ export function live(g, k) {
     out.blind = blind(g, t - lag);
     out.none = !n && empty(g, t - lag);
     out.early = dawn();
-    if (out.v != null && share > 0 && (!out.early || out.back >= ENOUGH)) out.est = Math.min(100, out.v / share);
+    // zéro retour en pleine journée ne veut pas encore dire zéro ce soir
+    if (out.v != null && (out.early ? out.back >= ENOUGH : out.back > 0 || nowH() > 16)) plan(out.back, n.n / 100);
     out.wait = out.v != null && out.est == null; // presque personne n'a encore eu le temps de revenir : rien à comparer
   } else if (k === 'play' && out.v != null) {
-    // Le temps de jeu par joueur monte au fil de la journée : on regarde de combien les jours d'avant.
-    const grow = [];
-    for (let d = t - 1; d >= t - 7; d--) {
-      const y = detail(g, d),
-        n = y && upTo(y.hn, nowH());
-      if (n >= 20) grow.push(y.pt / y.n / (upTo(y.hp, nowH()) / n));
-    }
     out.early = dawn();
-    if (grow.length) out.est = out.v * (sum(grow) / grow.length);
+    plan(out.v);
+  } else if (c && RISE[k] && covered(g, t)) {
+    out.early = dawn();
+    if (!out.early || out.v >= 50) plan(out.v);
   } else if (c && !pub) {
     out.early = dawn();
     out.wait = out.early && out.v === 0; // aucun acheteur pour l'instant
@@ -598,13 +757,17 @@ export function kpiDay(g, k, d) {
     prev: old.src === 'cours' || (x.part && COUNTS.has(k)) ? null : whole(g, k, old),
   };
 }
-// Une semaine de points, un par jour, pour la courbe : { d, v, src, est }.
+// La prévision s'écarte-t-elle assez du chiffre du moment pour valoir la peine d'être montrée ?
+export const ahead = (x) => !!(x.live && x.v != null && x.est != null && Math.abs(x.est / (x.v || 1e-9) - 1) > 0.02);
+// Une semaine de points, un par jour, pour la courbe : { d, v, src, plus }.
+// plus : { now } le point est la prévision de ce soir, voilà le compte du moment · { app } ce que l'application avait calculé
 export function week(g, k, end) {
   const out = [];
   for (let d = end - 6; d <= end; d++) {
     const x = kpiDay(g, k, d),
-      v = x.est ?? whole(g, k, x);
-    if (v != null && !x.wait) out.push({ d, v, src: x.src, now: x.live ? x.v : null });
+      soon = ahead(x),
+      v = soon ? x.est : whole(g, k, x);
+    if (v != null && !x.wait) out.push({ d, v, src: x.src, plus: soon ? { now: x.v } : x.src === 'roblox' && x.app != null ? { app: x.app } : null });
   }
   return out;
 }
@@ -650,6 +813,23 @@ export function through(g, k, d) {
   if (live && till > Math.floor(till)) add(till);
   return out;
 }
+// La suite de la journée, de maintenant à minuit UTC, telle qu'elle est prévue : [[ms, valeur]…]. null s'il n'y a pas de prévision.
+export function tonight(g, k) {
+  const x = live(g, k),
+    t = today(),
+    h0 = nowH();
+  if (!ahead(x)) return null;
+  // même allure que d'habitude entre cette heure-ci et le soir
+  const f = RISE[k] || 'hn',
+    done = (h) => doneShare(g, f, t, h),
+    from = done(h0),
+    out = [[t * DAY + h0 * HOUR, x.v]];
+  for (let h = Math.floor(h0) + 1; h <= 24; h++) {
+    const part = from < 1 ? Math.max(0, Math.min(1, (done(h) - from) / (1 - from))) : 1;
+    out.push([t * DAY + h * HOUR, x.v + (x.est - x.v) * (h === 24 ? 1 : part)]);
+  }
+  return out;
+}
 // Courbe jour par jour : [ms, valeur, provenance].
 export function curve(g, k, days, withToday) {
   const t = today(),
@@ -661,6 +841,33 @@ export function curve(g, k, days, withToday) {
   }
   return out;
 }
+
+// ---------- À quel point les calculs tombent juste ----------
+// Pour chaque journée publiée par Roblox : l'écart moyen de l'application, avec ce qu'elle avait appris (now) et sans (raw), en %.
+const SCORED = ['dau', 'nw', 'ses', 'play', 'med', 'd1', 'd7', 'cvr'];
+export const accuracy = (g, n = 14) =>
+  once(g, `accuracy/${n}`, () => {
+    const t = today(),
+      byDay = new Map(),
+      mean = (l, f) => sum(l.map((x) => x[f] * x.w)) / sum(l.map((x) => x.w)),
+      off = (e) => (Math.exp(Math.abs(e)) - 1) * 100;
+    const list = SCORED.map((k) => {
+      const lag = lagOf(k),
+        seen = [];
+      for (let D = t - n; D < t; D++) {
+        const x = gap(g, k, D - lag);
+        if (!x) continue;
+        const y = { D, w: x.w, raw: off(x.e), now: off(Math.log(official(g, k, D - lag) / guess(g, k, D - lag))) };
+        seen.push(y);
+        byDay.set(D, [...(byDay.get(D) || []), y]);
+      }
+      const late = seen.slice(-7);
+      return seen.length ? { k, n: seen.length, now: mean(late, 'now'), raw: mean(late, 'raw'), fix: (taught(g, k, t - lag).k - 1) * 100 } : null;
+    }).filter(Boolean);
+    const days = [...byDay].sort((a, b) => a[0] - b[0]).map(([d, l]) => ({ d, now: mean(l, 'now'), raw: mean(l, 'raw') })),
+      late = days.slice(-7);
+    return days.length ? { list, days, now: sum(late.map((x) => x.now)) / late.length, raw: sum(late.map((x) => x.raw)) / late.length } : null;
+  });
 
 // ---------- Le bilan de la journée ----------
 export const SETTLE = 6 * MIN; // après minuit, le temps que les serveurs envoient leurs derniers comptes
